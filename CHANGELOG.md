@@ -8,6 +8,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · Versioning: [SemVer](
 
 ## [Unreleased]
 
+### Hotfix H-001 — failed logins counted per account
+
+Found by installing the app in `Django-Pro-Template`.
+
+#### Changed
+- Hosts have to add `AXES_USERNAME_CALLABLE = "users.lockout.account_name"`.
+  `users.W002` is reported until they do (`8716760`).
+
+#### Fixed
+- With `django-axes` 8, failures of the token endpoint were stored with no
+  username, so one user could lock out everyone behind the same IP (`8716760`).
+- Each spelling of an address had its own allowance of attempts (`8716760`).
+- The README did not list `JWTAuthentication` among the host requirements.
+
 ### Sprint #005 closeout — two-factor material, suspension and account identity
 
 An audit of the dependencies and of the code. Four changes are breaking, so the

@@ -25,7 +25,7 @@ The `users` module is the identity domain of Django-Users-App. It owns the custo
 
 | Aspect | Value |
 | :--- | :--- |
-| **Owns** | `users/` — `models/`, `serializers/`, `tests/`, `views.py`, `managers.py`, `permissions.py`, `services.py`, `signals.py`, `step_up.py`, `admin.py`, `urls.py`, `migrations/`, plus `encryption.py`, `defaults.py`, `events.py`, `checks.py`, `throttling.py`. |
+| **Owns** | `users/` — `models/`, `serializers/`, `tests/`, `views.py`, `managers.py`, `permissions.py`, `services.py`, `signals.py`, `step_up.py`, `admin.py`, `urls.py`, `migrations/`, plus `encryption.py`, `defaults.py`, `events.py`, `checks.py`, `throttling.py`, `lockout.py`. |
 | **Must not touch** | The host's settings module, the host's own apps, other apps' migrations. The app reads its configuration through `users/defaults.py` and never writes to `django.conf.settings`. |
 
 Contracts (formal interfaces this module exposes):
@@ -94,6 +94,7 @@ Manager layer:
 | **Soft deletion** | `deleted_at` on `User`, `UserProfile`, `UserSecret`; propagated in one `transaction.atomic()` block. Default manager filters them out. |
 | **Circular-import avoidance** | `signals.py` and `managers.py` resolve satellite models lazily via `apps.get_model()` (RA-02 `LAZY_SIGNAL_PARADIGM`). |
 | **Write-only secrets** | Every sensitive serializer field is `write_only=True`, so stored values can never be read back through the API. |
+| **Lockout per account** | `lockout.account_name` gives `django-axes` the lowercase address of any login, through the host's `AXES_USERNAME_CALLABLE`. |
 | **Throttling** | `ScopedRateThrottle` with scope `sensitive` (5/minute) on `register`, `verify`, `reauth`, `2fa/setup`, `2fa/activate`. |
 | **Partial vault writes** | `UserSecret.save_sensitive_data()` saves only the named columns, so a stale instance cannot restore a value another request has cleared. |
 

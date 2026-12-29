@@ -8,18 +8,39 @@
 
 ## 1. Symptom
 
-In a host configured as the contract asks, failed logins through the simplejwt token endpoint are stored by `django-axes` with `username=None`. All accounts then share one counter per IP. Reproduced with the app installed in `Django-Pro-Template`: after six wrong passwords for one account, a second account was refused from the same IP with its right password. Anyone behind a shared address can lock out every other user there for the cool-off period.
+In a host that uses `django-axes` 8 and is configured as the contract asked, failed logins through the simplejwt token endpoint are stored by `django-axes` with `username=None`. All accounts then share one counter per IP. Reproduced with the app installed in `Django-Pro-Template`: after six wrong passwords for one account, a second account was refused from the same IP with its right password. Anyone behind a shared address can lock out every other user there for the cool-off period.
 
 ## 2. Root Cause
 
 `AXES_USERNAME_FORM_FIELD` names a single key. Django's login form sends the address as `username`, and simplejwt sends it as `email`, the model's `USERNAME_FIELD`. The contract asked for `"username"`, which covers only the form. The check `users.W002` accepted that value, and the test suite covered only `/admin/login/`.
 
-The defect predates Sprint 005.
+`django-axes` 9.0.0 and later fall back to `USERNAME_FIELD`, so they name the account, but they count each spelling of an address apart. The app supports 8.3 and later, and the template pins 8.3.1. The defect predates Sprint 005.
 
 ## 3. Fix Applied
 
-Pending.
+| File | Change |
+| :--- | :--- |
+| `users/lockout.py` | New `account_name`: the lowercase address of any login, cut to the 255 characters of the axes column |
+| `users/checks.py` | `users.W002` asks for `AXES_USERNAME_CALLABLE` |
+| `tests_harness/settings.py` | Uses the new setting |
+| `docs/contracts/USERS_CONTRACT.md`, `README.md`, `users/README.md` | The new requirement, and `JWTAuthentication` in both READMEs |
+
+Branch/commit: `hotfix/H-001` → `8716760`.
 
 ## 4. Verification
 
-Pending.
+| Check | Result |
+| :--- | :--- |
+| `pytest -q` on Django 6.1.4 with axes 9.1.1, and on the exact minimums with axes 8.3.0 | 141 passed on each |
+| `test_token_login_failures_lock_only_their_own_account` on the code of `782d460` | Fails with axes 8.3.0, passes with 9.1.1 |
+| `test_both_logins_and_every_spelling_share_one_allowance` on the code of `782d460` | Fails with both |
+| Suite inside `Django-Pro-Template` 0.2.1, Django 6.0.11, axes 8.3.1 | 162 passed, 21 of them from the template |
+| Six failures on one account, then a login of another from the same IP, in the template | Refused before the fix, accepted after it |
+
+Not verified: PostgreSQL, Redis and a web server over the network.
+
+## 5. Rule Amendment Check
+
+- [x] Systemic: yes. The harness and the contract covered one login path. `CONTRIBUTING.md` already warns that the harness hides host requirements, so no new rule is proposed.
+- [x] ADR: not applicable.
+- [x] Master Ledger entry added under `[Unreleased]`.

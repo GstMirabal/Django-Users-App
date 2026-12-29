@@ -45,9 +45,10 @@ urlpatterns = [path("api/v1/users/", include("users.urls"))]
 > app goes into a **new** project. It cannot be added to one that already has
 > auth data.
 
-Five things must come from the host: `MASTER_KEY`, `ENCRYPTION_PEPPER`, a cache
-shared across workers, `AXES_USERNAME_FORM_FIELD = "username"`, and a receiver
-for `verification_code_issued`. The last two report as `users.W002` and
+Six things must come from the host: `MASTER_KEY`, `ENCRYPTION_PEPPER`, a cache
+shared across workers, `JWTAuthentication` among the DRF authentication classes,
+`AXES_USERNAME_CALLABLE = "users.lockout.account_name"`, and a receiver for
+`verification_code_issued`. The last two report as `users.W002` and
 `users.W001` under `manage.py check`, because neither raises on its own —
 missing them costs you per-account lockout and account verification
 respectively, in silence.
