@@ -95,7 +95,7 @@ python manage.py makemigrations users && python manage.py migrate
 
 ### 2.7 Two-factor authentication
 
-**Remove**: `otp_secret_key`, `otp_recovery_codes`, `User.two_factor_enabled`, the `setup_2fa` / `activate_2fa` actions, and `pyotp` from `requirements.txt`.
+**Remove**: `otp_secret_encrypted`, `otp_recovery_codes_encrypted`, `User.two_factor_enabled`, the `setup_2fa` / `activate_2fa` actions, and `pyotp` from `requirements.txt`.
 
 **Breaks**: `VerificationService.setup_2fa` and `verify_2fa`, the `has_two_factor` admin indicator, `UserAdmin` fieldsets, and `anonymize`.
 
