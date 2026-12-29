@@ -172,15 +172,19 @@ class SoftDeleteQuerySet(models.QuerySet):
         addresses nothing else uses, and soft-deletes the row. The avatar file
         is removed once the transaction commits. `UserSecretAudit` rows keep
         their source IP: they are the security trail of sensitive writes.
+
+        Repeating it is safe, and is how a host clears what an earlier version
+        left behind: `User.audit_objects.filter(is_anonymized=True).anonymize()`.
         """
         users = list(self)
-        for user in [user for user in users if not user.is_anonymized]:
+        for user in users:
             _anonymize_user(user)
 
         # By primary key: the rewrite above may have moved the rows out of
-        # this queryset's own filter, such as `filter(email=...)`.
+        # this queryset's own filter, such as `filter(email=...)`. Rows deleted
+        # earlier keep their original deletion date.
         unfiltered = type(self)(self.model, using=self._db)
-        unfiltered.filter(pk__in=[user.pk for user in users]).delete()
+        unfiltered.filter(pk__in=[user.pk for user in users]).alive().delete()
 
     def hard_delete(self) -> tuple[int, dict[str, int]]:
         """Performs a real physical deletion (SQL DELETE)."""

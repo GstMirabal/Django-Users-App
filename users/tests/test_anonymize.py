@@ -87,3 +87,20 @@ def test_anonymize_soft_deletes_when_filtered_by_a_rewritten_field() -> None:
     User.objects.filter(email=user.email).anonymize()
 
     assert User.audit_objects.get(pk=user.pk).deleted_at is not None
+
+
+def test_anonymize_again_clears_what_an_earlier_version_left() -> None:
+    """Rows already flagged were skipped, so their leftovers were permanent."""
+    user = VerifiedUserFactory()
+    User.objects.filter(pk=user.pk).anonymize()
+    before = User.audit_objects.get(pk=user.pk)
+    User.audit_objects.filter(pk=user.pk).update(
+        last_ip_address="203.0.113.7", billing_address=_address()
+    )
+
+    User.audit_objects.filter(is_anonymized=True).anonymize()
+
+    after = User.audit_objects.get(pk=user.pk)
+    assert after.last_ip_address is None
+    assert not Address.objects.exists()
+    assert (after.email, after.deleted_at) == (before.email, before.deleted_at)
