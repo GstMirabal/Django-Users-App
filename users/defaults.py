@@ -21,7 +21,7 @@ VERIFICATION_OTP_TTL_MINUTES_DEFAULT = 15
 TWO_FACTOR_ISSUER_NAME_DEFAULT = "Django"
 
 #: Rate for the `sensitive` throttle scope, applied to registration,
-#: verification and re-authentication.
+#: verification, re-authentication and two-factor enrolment.
 SENSITIVE_THROTTLE_RATE_DEFAULT = "5/minute"
 
 
