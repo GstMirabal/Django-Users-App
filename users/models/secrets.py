@@ -101,6 +101,21 @@ class UserSecret(models.Model):
         if hasattr(self, f"{field_name}_index"):
             setattr(self, f"{field_name}_index", generate_blind_index(raw_value))
 
+    def save_sensitive_data(self, *field_names: str) -> None:
+        """Saves the columns of the given fields and leaves the others alone.
+
+        A full `save()` writes back every column as it was when the instance
+        was loaded, which can restore a recovery code another request has just
+        spent.
+
+        Args:
+            *field_names (str): Logical field names, without the `_encrypted`
+                suffix.
+        """
+        columns = [self._encrypted_column(name) for name in field_names]
+        indexes = [f"{name}_index" for name in field_names if hasattr(self, f"{name}_index")]
+        self.save(update_fields=[*columns, *indexes, "updated_at"])
+
     def get_sensitive_data(self, field_name: str) -> str | None:
         """Decrypts a stored value.
 

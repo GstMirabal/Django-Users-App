@@ -11,7 +11,8 @@ from django.db.migrations.executor import MigrationExecutor
 from rest_framework import status
 from rest_framework.test import APIClient
 
-from users.models import UserSecret, UserSecretAudit
+from users.models import User, UserSecret, UserSecretAudit
+from users.serializers import UserSecretSerializer
 from users.services import VerificationService
 from users.tests.factories import UserFactory
 
@@ -157,3 +158,25 @@ def test_used_token_is_refused_for_as_long_as_it_is_valid(enrolled, monkeypatch)
     now[0] = start + 89
     assert totp.verify(token, valid_window=1), "the token itself is still valid"
     assert VerificationService.verify_2fa(user, token) is False
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("write", ["identity data", "new enrolment"])
+def test_a_vault_loaded_earlier_does_not_undo_another_write(write: str) -> None:
+    """Each write saved every column, as they were when its request began."""
+    user = UserFactory()
+    code, *_ = VerificationService.setup_2fa(user)["recovery_codes"]
+    slow_request = User.objects.select_related("secrets").get(pk=user.pk)
+
+    if write == "identity data":
+        VerificationService.consume_recovery_code(user, code)
+        serializer = UserSecretSerializer(slow_request.secrets, data={"dni": "12345678Z"})
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        assert VerificationService.consume_recovery_code(user, code) is False
+    else:
+        user.secrets.set_sensitive_data("dni", "12345678Z")
+        user.secrets.save()
+        VerificationService.setup_2fa(slow_request)
+
+    assert UserSecret.objects.get(user=user).get_sensitive_data("dni") == "12345678Z"

@@ -95,7 +95,7 @@ class UserSecretSerializer(serializers.Serializer):
                 ip_address=ip_address,
             )
 
-        instance.save()
+        instance.save_sensitive_data(*touched)
         return instance
 
     def _client_ip(self) -> str | None:

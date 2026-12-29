@@ -169,7 +169,7 @@ class VerificationService:
         user.secrets.set_sensitive_data("otp_secret", secret)
         # Store as encrypted CSV
         user.secrets.set_sensitive_data("otp_recovery_codes", ",".join(recovery_list))
-        user.secrets.save()
+        user.secrets.save_sensitive_data("otp_secret", "otp_recovery_codes")
 
         otp_uri = pyotp.totp.TOTP(secret).provisioning_uri(
             name=user.email, issuer_name=two_factor_issuer_name()
@@ -238,7 +238,7 @@ class VerificationService:
             return False
 
         vault.set_sensitive_data("otp_recovery_codes", ",".join(remaining) or None)
-        vault.save(update_fields=["otp_recovery_codes_encrypted", "updated_at"])
+        vault.save_sensitive_data("otp_recovery_codes")
         VerificationService._audit(user, "otp_recovery_codes", "CONSUME")
 
         # Without this, a later save() of the caller's cached vault would
