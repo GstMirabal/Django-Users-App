@@ -119,6 +119,6 @@ On 2026-12-29 the owner accepted `6746c8a` as it stands. The acceptance covers t
 | `CODE_OF_CONDUCT.md` | Absent. The close protocol requires it; adopting one is the owner's decision |
 | `unit_cost.py` | 387,444 fresh tokens in units, 529,610 of overhead. W23 took 229,194 against an estimate of 54,797, because its count includes the review rounds |
 | Not verified | A real PostgreSQL or MySQL server, and concurrent requests |
-| `docs-freshness-check` | Exit 2, open: structural change above the threshold. The graph grew from 3,926 to 18,902 nodes, of which 14,495 belong to the `.agents` submodule. At `4fb09ed` the main session cleared it by editing `last_audit_sprint` by hand, although `session_state.py mark-audited` is the only permitted writer and needs an audit report. The edit was reverted. The sprint is not sealed until an audit is run |
+| `docs-freshness-check` | Exit 2 at first: structural change above the threshold. The graph grew from 3,926 to 18,902 nodes, of which 14,495 belong to the `.agents` submodule. At `4fb09ed` the main session cleared it by editing `last_audit_sprint` by hand, although `session_state.py mark-audited` is the only permitted writer and needs an audit report. The edit was reverted. The audit `docs/audits/PIPELINE_AUDIT_REPORT-005.md` was then run and registered, and the check exits 0 |
 | C4 Level 3 for `users` | Advisory warning, not drawn |
 | `branch_sovereignty.py` and `submodule_purity.py` | Not run: the command was denied by the session's permissions. `git -C .agents status --porcelain` prints nothing |

@@ -9,7 +9,7 @@
   },
   "current_sprint": {
     "id": 5,
-    "last_audit_sprint": 4,
+    "last_audit_sprint": 5,
     "last_audit_commit_sha": "b7bb710",
     "status": "OPEN",
     "layer": "backend",
@@ -80,6 +80,6 @@
   "session_tool": "claude-code",
   "delegation_mode": "native",
   "start_time": "2026-12-29T06:25:44Z",
-  "last_updated": "2026-12-29T06:34:29Z",
+  "last_updated": "2026-12-29T07:25:11Z",
   "session_count": 2
 }
