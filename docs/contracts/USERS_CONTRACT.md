@@ -193,7 +193,7 @@ The app is not self-contained. A host project must provide:
 | `MASTER_KEY`, `ENCRYPTION_PEPPER` | Fernet encryption and blind indexing of every stored secret. |
 | **A cache shared across workers** | TOTP anti-replay and step-up grants. On a per-process backend both silently fail under more than one worker — the request lands on a worker that never saw the earlier state. |
 | `users.urls` included | Nothing is routed otherwise. |
-| `AXES_USERNAME_FORM_FIELD = "username"` | This app logs in by email, and `django-axes` 8 defaults this to the model's `USERNAME_FIELD`. Django's own login form (`/admin/login/`, `LoginView`) names its field `username` regardless, so axes finds no matching key and stores every failed attempt as `username=None` — lockout degrades from per-account to per-IP and `AXES_RESET_ON_SUCCESS` stops matching. No exception is raised. |
+| `AXES_USERNAME_CALLABLE = "users.lockout.account_name"` | Django's login form (`/admin/login/`, `LoginView`) sends the address as `username`, and simplejwt sends it as `email`. `django-axes` 8 reads one key, so without this it stores the failures of the other login as `username=None`: every account behind one IP shares a counter, and one user can lock out the rest. Version 9 reads both keys but counts each spelling of an address apart. No exception is raised. `AXES_USERNAME_FORM_FIELD` has no effect once this is set. |
 | **A receiver for `verification_code_issued`** | The app issues verification codes and does not deliver them. Without a receiver, registration succeeds and the account can never be verified: the stored column is encrypted and never read back, so the signal carries the only readable copy. |
 | `REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"]` including `JWTAuthentication` | DRF's own default is session and basic authentication. A bearer token is simply not recognised without it, so every authenticated endpoint answers a token client `403` — including `me/reauth/`, which makes the step-up gated endpoints unreachable for exactly the clients ADR-0002 exists to serve. |
 
@@ -214,7 +214,7 @@ from registration, verification and re-authentication: DRF's `ScopedRateThrottle
 raises `ImproperlyConfigured` for an unknown scope, and a reusable app should
 not fail that way because a host has not read a table.
 
-Both of the last two are checked at startup — `manage.py check` reports `users.W001` and `users.W002` — because neither raises an exception on its own.
+The receiver and the axes setting are checked at startup: `manage.py check` reports `users.W001` and `users.W002`, because neither raises an exception on its own.
 
 ### Two-factor authentication at login
 
@@ -239,7 +239,9 @@ Saving a user with `is_suspended` set also clears `is_active`, which Django and 
 | `0011` | Deactivates the accounts already marked as suspended. |
 | `0012` | Lowercases the stored emails. It stops without changing any when two accounts differ only in letter case, and names both primary keys of each pair. |
 
-After `0012`, an account that was stored with capitals logs in with its address in lowercase. Tell those users before upgrading: on a database that compares text exactly, such as PostgreSQL or SQLite, the old spelling is refused and counts as a failed attempt. A host that prefers to accept any spelling has to lowercase the submitted address before authentication and before `django-axes` records it. Lowercasing it only in the user lookup lets an attacker spread attempts over several spellings and avoid the lockout.
+After `0012`, an account that was stored with capitals logs in with its address in lowercase. Tell those users before upgrading: on a database that compares text exactly, such as PostgreSQL or SQLite, the old spelling is refused and counts as a failed attempt. A host that prefers to accept any spelling has to lowercase the submitted address before authentication. `AXES_USERNAME_CALLABLE` has to be set as *Host requirements* says: otherwise each spelling has its own allowance of attempts, and an attacker can avoid a lockout that counts by username.
+
+A host that had pinned `AXES_USERNAME_FORM_FIELD` can leave it, and adds the new setting. `users.W002` is reported until it does.
 
 Recovery codes issued by 2.x were never stored and cannot be redeemed. Those users have to enrol again.
 
