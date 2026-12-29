@@ -4,6 +4,8 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework import status
 
+from .factories import VerifiedUserFactory
+
 User = get_user_model()
 
 
@@ -133,3 +135,37 @@ class TestUserAPI:
         # 2. Replay usage: Failure
         response = client.post(activate_url, {"token": token}, content_type="application/json")
         assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_me_returns_the_callers_account(self, client):
+        """The read path exposes the documented fields and nothing else."""
+        user = VerifiedUserFactory()
+        client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+
+        response = client.get("/api/v1/users/me/")
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["email"] == user.email
+        assert set(response.data) == {
+            "id",
+            "email",
+            "username",
+            "is_verified",
+            "profile",
+            "failed_login_attempts",
+            "date_joined",
+        }
+
+    def test_profile_update_ignores_the_role(self, client):
+        """Preferences are writable; a user cannot promote themselves."""
+        user = VerifiedUserFactory()
+        client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+
+        response = client.patch(
+            "/api/v1/users/me/profile/",
+            {"bio": "Hello", "role": "admin"},
+            content_type="application/json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        user.profile.refresh_from_db()
+        assert (user.profile.bio, user.profile.role) == ("Hello", "free")
