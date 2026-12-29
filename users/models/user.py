@@ -114,10 +114,11 @@ class User(AbstractUser):
         Args:
             **kwargs (Any): Forwarded to `Model.save()`.
         """
-        if self.is_suspended and self.is_active:
+        deactivated = self.is_suspended and self.is_active
+        if deactivated:
             self.is_active = False
-            if kwargs.get("update_fields") is not None:
-                kwargs["update_fields"] = {*kwargs["update_fields"], "is_active"}
+        if deactivated and kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = {*kwargs["update_fields"], "is_active"}
         super().save(**kwargs)
 
     def reinstate(self) -> None:
