@@ -197,6 +197,7 @@ class VerificationService:
         return is_valid
 
     @staticmethod
+    @transaction.atomic
     def consume_recovery_code(user: User, code: str) -> bool:
         """Redeems a recovery code, which stops working once accepted.
 
@@ -215,21 +216,20 @@ class VerificationService:
         candidate = code.strip().upper().encode()
 
         # The row lock stops two concurrent requests from spending one code.
-        with transaction.atomic():
-            vault = apps.get_model("users", "UserSecret").objects.select_for_update().get(user=user)
-            codes = (vault.get_sensitive_data("otp_recovery_codes") or "").split(",")
-            remaining = [
-                stored
-                for stored in codes
-                if not secrets_module.compare_digest(stored.encode(), candidate)
-            ]
-            if not candidate or len(remaining) == len(codes):
-                logger.warning("Invalid recovery code presented for user %s", user.pk)
-                return False
+        vault = apps.get_model("users", "UserSecret").objects.select_for_update().get(user=user)
+        codes = (vault.get_sensitive_data("otp_recovery_codes") or "").split(",")
+        remaining = [
+            stored
+            for stored in codes
+            if not secrets_module.compare_digest(stored.encode(), candidate)
+        ]
+        if not candidate or len(remaining) == len(codes):
+            logger.warning("Invalid recovery code presented for user %s", user.pk)
+            return False
 
-            vault.set_sensitive_data("otp_recovery_codes", ",".join(remaining) or None)
-            vault.save(update_fields=["otp_recovery_codes_encrypted", "updated_at"])
-            VerificationService._audit(user, "otp_recovery_codes", "CONSUME")
+        vault.set_sensitive_data("otp_recovery_codes", ",".join(remaining) or None)
+        vault.save(update_fields=["otp_recovery_codes_encrypted", "updated_at"])
+        VerificationService._audit(user, "otp_recovery_codes", "CONSUME")
 
         # Without this, a later save() of the caller's cached vault would
         # restore the spent code.
