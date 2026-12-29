@@ -30,12 +30,12 @@ Model and Effort record the session that executes the units: Claude Opus 5.6 in 
 | W20 | `docs/decisions/ADR-0007-suspension-through-is-active.md` | create | low | `doc_orchestrator` | opus | medium | 115354 | | ✅ `bef1b31` |
 | W21 | `docs/contracts/USERS_CONTRACT.md` | modify | medium | `doc_orchestrator` | opus | medium | 3753 | | ✅ `c2c7fbd` |
 | W22 | `.github/workflows/ci.yml` | modify | low | `implementer_agent` | opus | medium | 4613 | yes | ✅ `58baf06` |
-| W23 | `users/migrations/0012_lowercase_stored_emails.py` | create | high | `implementer_agent` | opus | medium | 54797 | | ✅ `f81f83e` |
+| W23 | `users/migrations/0012_lowercase_stored_emails.py` | create | high | `implementer_agent` | opus | medium | 54797 | | ✅ `f81f83e`, `6746c8a` |
 | W24 | `users/services.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ✅ `734b90d` |
 | W25 | `users/managers.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ✅ `c2d9714` |
 | W26 | `users/serializers/secrets.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ✅ `43e870c` |
 | W27 | `users/admin.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ✅ `8340a71` |
-| W28 | `docs/contracts/USERS_CONTRACT.md` | modify | low | `doc_orchestrator` | opus | medium | 2798 | | ✅ `d6503c0`, `583d2dd`, `85eb0a0` |
+| W28 | `docs/contracts/USERS_CONTRACT.md` | modify | low | `doc_orchestrator` | opus | medium | 2798 | | ✅ `d6503c0`, `583d2dd`, `85eb0a0`, `41875c5` |
 
 Total estimate: 601920 `fresh` tokens.
 
