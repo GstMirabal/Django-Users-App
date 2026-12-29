@@ -29,7 +29,13 @@ Model and Effort record the session that executes the units: Claude Opus 5.6 in 
 | W19 | `docs/decisions/ADR-0006-encrypted-two-factor-material.md` | create | low | `doc_orchestrator` | opus | medium | 115354 | | ✅ `989b3b3` |
 | W20 | `docs/decisions/ADR-0007-suspension-through-is-active.md` | create | low | `doc_orchestrator` | opus | medium | 115354 | | ✅ `bef1b31` |
 | W21 | `docs/contracts/USERS_CONTRACT.md` | modify | medium | `doc_orchestrator` | opus | medium | 3753 | | ✅ `c2c7fbd` |
-| W22 | `.github/workflows/ci.yml` | modify | low | `implementer_agent` | opus | medium | 4613 | | ✅ `58baf06` |
+| W22 | `.github/workflows/ci.yml` | modify | low | `implementer_agent` | opus | medium | 4613 | yes | ✅ `58baf06` |
+| W23 | `users/migrations/0012_lowercase_stored_emails.py` | create | high | `implementer_agent` | opus | medium | 54797 | | ⏳ |
+| W24 | `users/services.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ⏳ |
+| W25 | `users/managers.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ⏳ |
+| W26 | `users/serializers/secrets.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ⏳ |
+| W27 | `users/admin.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ⏳ |
+| W28 | `docs/contracts/USERS_CONTRACT.md` | modify | low | `doc_orchestrator` | opus | medium | 2798 | | ⏳ |
 
 Total estimate: 601920 `fresh` tokens.
 
@@ -46,3 +52,9 @@ Total estimate: 601920 `fresh` tokens.
 
 **Round result**: opened R1-1 (S3); highest S3; next human approval
 **Human decision**: 2026-12-29; approval
+
+## Re-plan 1
+
+W23 to W28 answer QA round 1. The A-1 warning stays in the range by decision of the repository owner.
+
+**Human decision**: 2026-12-29; re-plan

@@ -69,6 +69,19 @@ Cada unidad `fix` incluye sus tests en el mismo commit.
 
 Impacto medido con `graph_query.py impact`: `users/models/user.py` afecta a 5 archivos, `users/models/secrets.py` a 4, `users/services.py` a 3, los serializadores solo a `users/views.py`, y `users/managers.py` solo a `0001_initial.py`. `requirements.txt` no está en el grafo. El grafo no registra que `users/services.py` y `users/managers.py` usan las columnas de `UserSecret`; se localizaron con `grep` y figuran en W5.
 
+### Replanificación 1 (2026-12-29)
+
+QA rechazó la ronda 1 y `check_remediation_chain.py` encontró dos cadenas (parada A-1). El propietario aprobó en el chat estas unidades y continuar a pesar del aviso, que seguirá apareciendo en este rango.
+
+| # | File | Operation | Risk | Assignee (proposed) |
+| :--- | :--- | :--- | :--- | :--- |
+| W23 | `users/migrations/0012_lowercase_stored_emails.py` | create: pasar a minúsculas los emails guardados; detenerse sin cambios si dos cuentas chocan (Q1-1, Q1-2) | high | `implementer_agent` |
+| W24 | `users/services.py` | modify: aceptar solo dígitos ASCII y recordar el código usado durante toda su validez (Q1-3) | medium | `implementer_agent` |
+| W25 | `users/managers.py` | modify: `anonymize` puede repetirse sobre filas ya anonimizadas (Q1-4) | medium | `implementer_agent` |
+| W26 | `users/serializers/secrets.py` | modify: guardar solo las columnas escritas; igual en `setup_2fa` (Q1-5) | medium | `implementer_agent` |
+| W27 | `users/admin.py` | modify: rechazar identidades de cuentas borradas y pedir el email al crear (Q1-6) | medium | `implementer_agent` |
+| W28 | `docs/contracts/USERS_CONTRACT.md` | modify: ajustar el contrato y los textos desfasados (Q1-7, Q1-8) | low | `doc_orchestrator` |
+
 ---
 
 ## Dependencies
@@ -90,7 +103,7 @@ None. Solo cambian versiones mínimas de paquetes ya declarados.
 | Field | Value | Reproduce |
 | :--- | :--- | :--- |
 | Delegation | `native` | `docs/active_state.json` `delegation_mode` |
-| Work units | 22 | Filas de la tabla Work |
+| Work units | 28 | Filas de la tabla Work |
 | Subagents dispatched | 2 previstos: QA y Tester en contexto nuevo | Fase 7 |
 | Prior session ratio | 2.1x | `python3 .agents/scripts/session_cost.py --from-anchor` |
 

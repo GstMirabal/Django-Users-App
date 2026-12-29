@@ -30,6 +30,12 @@ Mode: **claude-code**, `delegation_mode: native`. The main session writes every 
 | W20 | `docs/decisions/ADR-0007-suspension-through-is-active.md` | create | ruleset | `doc_orchestrator` | N/A | `agents/doc_orchestrator.md` |
 | W21 | `docs/contracts/USERS_CONTRACT.md` | modify | ruleset | `doc_orchestrator` | N/A | `agents/doc_orchestrator.md` |
 | W22 | `.github/workflows/ci.yml` | modify | ruleset | `implementer_agent` | N/A | `agents/implementer_agent.md` |
+| W23 | `users/migrations/0012_lowercase_stored_emails.py` | create | ruleset | `implementer_agent` | N/A | `agents/implementer_agent.md` |
+| W24 | `users/services.py` | modify | ruleset | `implementer_agent` | N/A | `agents/implementer_agent.md` |
+| W25 | `users/managers.py` | modify | ruleset | `implementer_agent` | N/A | `agents/implementer_agent.md` |
+| W26 | `users/serializers/secrets.py` | modify | ruleset | `implementer_agent` | N/A | `agents/implementer_agent.md` |
+| W27 | `users/admin.py` | modify | ruleset | `implementer_agent` | N/A | `agents/implementer_agent.md` |
+| W28 | `docs/contracts/USERS_CONTRACT.md` | modify | ruleset | `doc_orchestrator` | N/A | `agents/doc_orchestrator.md` |
 
 ## Candidates
 
