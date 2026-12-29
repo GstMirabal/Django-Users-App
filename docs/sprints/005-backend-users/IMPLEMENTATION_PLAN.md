@@ -2,7 +2,7 @@
 
 **Canonical path**: `docs/sprints/005-backend-users/IMPLEMENTATION_PLAN.md`
 **Branch**: `ai-sprint/005` · **Base**: `chore/pin-agents-v4.46.0` at `882b896` (PR 19, pendiente de fusionar en `main`)
-**Status**: `DRAFT`
+**Status**: `APPROVED`
 
 ---
 
@@ -174,9 +174,9 @@ Sonda desechable fuera del repositorio, ejecutada sobre `882b896` con `venv/bin/
 
 | Field | Value |
 | :--- | :--- |
-| **Approved by** | Pendiente |
-| **Date** | Pendiente |
-| **Plan commit at approval** | Pendiente |
+| **Approved by** | Repository owner, in chat ("Apruebo el plan") |
+| **Date** | 2026-12-29 |
+| **Plan commit at approval** | `146b592` |
 | **Remaining locks** | Active Sprint · QA + Tester verdicts · Human OK at close |
 
 *Phase 5 is a single attended human authorization. It MUST NOT be wrapped inside an

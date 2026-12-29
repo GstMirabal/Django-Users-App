@@ -8,10 +8,15 @@
     "onboarding_sprint": "000"
   },
   "current_sprint": {
-    "id": 4,
+    "id": 5,
     "last_audit_sprint": 4,
     "last_audit_commit_sha": "b7bb710",
-    "status": "CLOSED"
+    "status": "OPEN",
+    "layer": "backend",
+    "app": "users",
+    "path": "docs/sprints/005-backend-users",
+    "branch": "ai-sprint/005",
+    "name": "dependency floors and identity defects"
   },
   "active_layer": "extraction",
   "active_app": "users",
@@ -69,7 +74,12 @@
     "test_runner": "pytest + pytest-django against tests_harness/",
     "cache": "host must supply one shared across workers (contract requirement)"
   },
-  "status": "SESSION_LOCKED",
+  "status": "IN_PROGRESS",
   "topology_version": 1,
-  "session_id": "015928f5-4ccb-4b7f-9adc-f6eec479489b"
+  "session_id": "20261229T062544Z-5207",
+  "session_tool": "claude-code",
+  "delegation_mode": "native",
+  "start_time": "2026-12-29T06:25:44Z",
+  "last_updated": "2026-12-29T06:34:29Z",
+  "session_count": 2
 }
