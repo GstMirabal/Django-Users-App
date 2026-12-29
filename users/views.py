@@ -14,10 +14,14 @@ from . import step_up
 from .defaults import step_up_window_seconds
 from .permissions import IsVerified, RequiresStepUp
 from .serializers import (
+    AnonymizeSerializer,
+    ReauthSerializer,
+    TwoFactorTokenSerializer,
     UserProfileSerializer,
     UserRegistrationSerializer,
     UserSecretSerializer,
     UserSerializer,
+    VerificationSerializer,
 )
 from .services import VerificationService
 from .throttling import SensitiveScopedRateThrottle
@@ -73,14 +77,14 @@ class UserViewSet(GenericViewSet):
         already-authenticated session — outside brute-force protection
         entirely. The ``sensitive`` throttle remains as a second layer.
         """
-        password = request.data.get("password")
-        if not password:
+        body = ReauthSerializer(data=request.data)
+        if not body.is_valid():
             return Response({"error": "Password is required."}, status=status.HTTP_400_BAD_REQUEST)
 
         authenticated = authenticate(
             request=request,
             username=request.user.get_username(),
-            password=password,  # secret-scan: allow forwards request input
+            password=body.validated_data["password"],
         )
 
         if authenticated is None or authenticated.pk != request.user.pk:
@@ -127,21 +131,19 @@ class UserViewSet(GenericViewSet):
     @action(detail=False, methods=["post"], url_path="verify")
     def verify(self, request: Request) -> Response:
         """Verify user account with OTP."""
-        email = request.data.get("email")
-        code = request.data.get("code")
-
-        if not email or not code:
+        body = VerificationSerializer(data=request.data)
+        if not body.is_valid():
             return Response(
                 {"error": "Both 'email' and 'code' must be provided."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         try:
-            user = User.objects.get(email=email)
+            user = User.objects.get(email=body.validated_data["email"])
         except User.DoesNotExist:
             return Response({"error": "User does not exist."}, status=status.HTTP_404_NOT_FOUND)
 
-        if VerificationService.verify_account(user, code):
+        if VerificationService.verify_account(user, body.validated_data["code"]):
             return Response(
                 {"detail": "Account verified! You now have full access."},
                 status=status.HTTP_200_OK,
@@ -232,15 +234,15 @@ class UserViewSet(GenericViewSet):
         Verifies the first TOTP token to activate 2FA on the account.
         """
         user = request.user
-        token = request.data.get("token")
+        body = TwoFactorTokenSerializer(data=request.data)
 
-        if not token:
+        if not body.is_valid():
             return Response(
                 {"error": "6-digit token must be provided."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if VerificationService.verify_2fa(user, token):
+        if VerificationService.verify_2fa(user, body.validated_data["token"]):
             # Update 2FA flag on User model
             user.two_factor_enabled = True
             user.save(update_fields=["two_factor_enabled"])
@@ -262,9 +264,10 @@ class UserViewSet(GenericViewSet):
         Uses the Manager's SoftDeletion strategy to mutate personal traits.
         """
         user = request.user
-        confirmation = request.data.get("confirmation", "").strip().lower()
+        body = AnonymizeSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
 
-        if confirmation != f"delete {user.email}":
+        if body.validated_data["confirmation"].lower() != f"delete {user.email}":
             raise PermissionDenied(f"Incorrect confirmation. Please type: 'delete {user.email}'")
 
         logger.warning("Irreversible anonymisation started for user %s", user.pk)
