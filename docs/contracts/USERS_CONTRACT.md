@@ -21,7 +21,7 @@ Authentication is whatever the host project configures. Both session and bearer-
 
 `sensitive` throttle scope: 5 requests per minute, shared by every endpoint that declares it. Exceeding it answers `429`.
 
-A body that is not a JSON object, or a field of the wrong type, answers `400` on every endpoint.
+An endpoint that reads a body answers `400` when the body is not a JSON object, or when a text field holds a list or an object. A number is read as its text.
 
 ---
 
@@ -157,7 +157,7 @@ Confirms enrolment with a live token.
 | `200` | `two_factor_enabled` becomes true. |
 | `400` | Missing, invalid, expired, or **already used** token. |
 
-Accepts a ±1 time-step drift. A token accepted once is refused for 60 seconds afterwards, which requires a cache shared across workers — see *Host requirements*.
+Accepts a ±1 time-step drift. A token is accepted once and refused for the rest of its 90-second life, which requires a cache shared across workers — see *Host requirements*.
 
 ## `POST me/anonymize/`
 
@@ -172,12 +172,14 @@ Irreversibly anonymises the account.
 | Status | Meaning |
 | :--- | :--- |
 | `200` | Identity rewritten, every encrypted column nulled, profile metadata, last IP and suspension reason cleared, avatar file deleted, row soft-deleted. |
-| `400` | `confirmation` is not a string. |
+| `400` | `confirmation` is a list or an object. |
 | `403` | Confirmation string did not match, or no valid step-up. |
 
 **This cannot be undone.** `restore()` explicitly refuses anonymised rows.
 
 Postal addresses are deleted unless another row references them, in this app or in the host. `UserSecretAudit` rows keep their source IP, as the security trail of sensitive writes: a host with a stricter retention policy has to purge them itself.
+
+Accounts anonymised before Sprint #005 can still hold an IP, a suspension reason and postal addresses. `User.audit_objects.filter(is_anonymized=True).anonymize()` clears them, and is safe to repeat. The avatar files of those accounts stay in storage, because the row no longer names them.
 
 ---
 
@@ -228,6 +230,16 @@ Neither method limits attempts. The login endpoint needs its own throttle.
 ### Suspending an account
 
 Saving a user with `is_suspended` set also clears `is_active`, which Django and simplejwt already enforce ([ADR-0007](../decisions/ADR-0007-suspension-through-is-active.md)). `user.reinstate()` reverses it. `QuerySet.update()` does not call `save()`, so a bulk suspension has to set both fields.
+
+### Upgrading from 2.x
+
+| Migration | Effect |
+| :--- | :--- |
+| `0010` | Encrypts the stored TOTP secrets. `MASTER_KEY` has to be configured when it runs. |
+| `0011` | Deactivates the accounts already marked as suspended. |
+| `0012` | Lowercases the stored emails. It stops without changing any when two accounts differ only in letter case, and names their primary keys. |
+
+Recovery codes issued by 2.x were never stored and cannot be redeemed. Those users have to enrol again.
 
 ### Logging
 
