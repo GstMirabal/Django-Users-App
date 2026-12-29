@@ -45,13 +45,14 @@ urlpatterns = [path("api/v1/users/", include("users.urls"))]
 > app goes into a **new** project. It cannot be added to one that already has
 > auth data.
 
-Six things must come from the host: `MASTER_KEY`, `ENCRYPTION_PEPPER`, a cache
+Seven things must come from the host: `MASTER_KEY`, `ENCRYPTION_PEPPER`, a cache
 shared across workers, `JWTAuthentication` among the DRF authentication classes,
+`AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]`,
 `AXES_USERNAME_CALLABLE = "users.lockout.account_name"`, and a receiver for
-`verification_code_issued`. The last two report as `users.W002` and
-`users.W001` under `manage.py check`, because neither raises on its own —
-missing them costs you per-account lockout and account verification
-respectively, in silence.
+`verification_code_issued`. The last three report as `users.W003`, `users.W002`
+and `users.W001` under `manage.py check`, because none raises on its own.
+Missing either axes setting costs you per-account lockout, and missing the
+receiver costs you account verification, in silence.
 
 Each is explained, with the reason it cannot be defaulted, in
 [`USERS_CONTRACT.md`](../docs/contracts/USERS_CONTRACT.md).

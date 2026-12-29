@@ -121,7 +121,7 @@ After any removal:
 ```bash
 python manage.py makemigrations users
 python manage.py migrate
-python manage.py check --fail-level WARNING   # includes users.W001 and users.W002
+python manage.py check --fail-level WARNING   # includes users.W001 to users.W003
 pytest -q
 ```
 

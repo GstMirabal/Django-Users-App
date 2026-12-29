@@ -140,7 +140,7 @@ urlpatterns = [
 
 ### 3. Provide what it needs
 
-Six requirements, listed in full under *Host requirements* in the
+Seven requirements, listed in full under *Host requirements* in the
 [contract](docs/contracts/USERS_CONTRACT.md):
 
 | Setting | Why |
@@ -148,7 +148,8 @@ Six requirements, listed in full under *Host requirements* in the
 | `MASTER_KEY` | Fernet key encrypting all personal data. |
 | `ENCRYPTION_PEPPER` | Keys the blind indexes that keep encrypted fields searchable. |
 | A cache **shared across workers** | TOTP anti-replay and step-up grants. On a per-process backend both fail silently under more than one worker. |
-| `AXES_USERNAME_CALLABLE = "users.lockout.account_name"` | Without this, `django-axes` does not count failed logins per account, and one user can lock out everyone behind the same IP. |
+| `AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]` | By default `django-axes` locks by IP alone, so one user can lock out everyone behind the same one. |
+| `AXES_USERNAME_CALLABLE = "users.lockout.account_name"` | Tells `django-axes` which account each login names. Without it, some failures are stored against nobody. |
 | `JWTAuthentication` in `REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"]` | Without it, every endpoint that needs a login refuses a bearer token. |
 | A receiver for `verification_code_issued` | The app issues verification codes and does not send them. Without a receiver, an account can never be verified. |
 

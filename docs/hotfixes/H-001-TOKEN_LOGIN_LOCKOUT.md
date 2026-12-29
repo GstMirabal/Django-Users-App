@@ -14,27 +14,32 @@ In a host that uses `django-axes` 8 and is configured as the contract asked, fai
 
 `AXES_USERNAME_FORM_FIELD` names a single key. Django's login form sends the address as `username`, and simplejwt sends it as `email`, the model's `USERNAME_FIELD`. The contract asked for `"username"`, which covers only the form. The check `users.W002` accepted that value, and the test suite covered only `/admin/login/`.
 
-`django-axes` 9.0.0 and later fall back to `USERNAME_FIELD`, so they name the account, but they count each spelling of an address apart. The app supports 8.3 and later, and the template pins 8.3.1. The defect predates Sprint 005.
+`django-axes` 9.0.0 and later fall back to `USERNAME_FIELD`, so with `"username"` pinned they name the account, but they count each spelling of an address apart. With neither that setting nor a callable, both versions store the failures of the login form as `None`, and a lockout that counts by username never applies to them.
+
+The independent review found two more causes. The contract never asked for `AXES_LOCKOUT_PARAMETERS`, whose default locks by IP alone, so a host that followed it kept the symptom. And `django-axes` looks the account up under the key named by `AXES_USERNAME_FORM_FIELD`: with a value other than `username` or `email`, a lockout that counts by username never applied to the login form.
+
+The app supports 8.3 and later, and the template pins 8.3.1. The defect predates Sprint 005.
 
 ## 3. Fix Applied
 
 | File | Change |
 | :--- | :--- |
-| `users/lockout.py` | New `account_name`: the lowercase address of any login, cut to the 255 characters of the axes column |
-| `users/checks.py` | `users.W002` asks for `AXES_USERNAME_CALLABLE` |
-| `tests_harness/settings.py` | Uses the new setting |
-| `docs/contracts/USERS_CONTRACT.md`, `README.md`, `users/README.md` | The new requirement, and `JWTAuthentication` in both READMEs |
+| `users/lockout.py` | New `account_name`: the lowercase address of any login, cut to the 255 characters of the axes column. It also reads the key named by `AXES_USERNAME_FORM_FIELD` |
+| `users/checks.py` | `users.W002` asks for `AXES_USERNAME_CALLABLE`. New `users.W003` asks for `AXES_LOCKOUT_PARAMETERS` |
+| `tests_harness/settings.py` | Uses the new requirement |
+| `docs/contracts/USERS_CONTRACT.md`, `README.md`, `users/README.md` | The two axes requirements, and `JWTAuthentication` in both READMEs |
 
-Branch/commit: `hotfix/H-001` → `8716760`.
+Branch/commit: `hotfix/H-001` → `8716760`, and `91445c3` after the review.
 
 ## 4. Verification
 
 | Check | Result |
 | :--- | :--- |
-| `pytest -q` on Django 6.1.4 with axes 9.1.1, and on the exact minimums with axes 8.3.0 | 141 passed on each |
+| `pytest -q` on Django 6.1.4 with axes 9.1.1, and on the exact minimums with axes 8.3.0 | 151 passed on each |
 | `test_token_login_failures_lock_only_their_own_account` on the code of `782d460` | Fails with axes 8.3.0, passes with 9.1.1 |
 | `test_both_logins_and_every_spelling_share_one_allowance` on the code of `782d460` | Fails with both |
-| Suite inside `Django-Pro-Template` 0.2.1, Django 6.0.11, axes 8.3.1 | 162 passed, 21 of them from the template |
+| `test_lockout_holds_for_any_axes_form_field` on the code of `600e68b` | Fails with both for the value `login` |
+| Suite inside `Django-Pro-Template` 0.2.1, Django 6.0.11, axes 8.3.1 | 172 passed, 21 of them from the template |
 | Six failures on one account, then a login of another from the same IP, in the template | Refused before the fix, accepted after it |
 
 Not verified: PostgreSQL, Redis and a web server over the network.
