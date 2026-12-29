@@ -33,7 +33,7 @@
 
 ## 2. Current state
 
-The identity domain is an installable Django application, not a project. 151 tests pass here against an in-RAM database, on Django 5.2.20 and 6.1.4. With the app vendored into `Django-Pro-Template` 0.2.1, on Django 6.0.11, they pass together with the template's 21. That run is the one that exercises the app somewhere the test harness did not set the table, and it found the lockout defect of `docs/hotfixes/H-001-TOKEN_LOGIN_LOCKOUT.md`.
+The identity domain is an installable Django application, not a project. 154 tests pass here against an in-RAM database, on Django 5.2.20 and 6.1.4. With the app vendored into `Django-Pro-Template` 0.2.1, on Django 6.0.11, the 151 of `users/` pass together with the template's 21. That run is the one that exercises the app somewhere the test harness did not set the table, and it found the lockout defect of `docs/hotfixes/H-001-TOKEN_LOGIN_LOCKOUT.md`.
 
 Sprint #004's audit found sixteen defects, two of them blocking, in code that three previous sprints had declared clean. The worst was that **no account created through the API could ever be verified**: registration issued a code, encrypted it, dropped the plaintext, and told the user to check an email nothing had sent. A suite of 51 tests passed throughout, because none of them followed a user from registration to a verified account.
 

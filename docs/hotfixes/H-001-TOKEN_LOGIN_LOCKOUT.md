@@ -16,7 +16,9 @@ In a host that uses `django-axes` 8 and is configured as the contract asked, fai
 
 `django-axes` 9.0.0 and later fall back to `USERNAME_FIELD`, so with `"username"` pinned they name the account, but they count each spelling of an address apart. With neither that setting nor a callable, both versions store the failures of the login form as `None`, and a lockout that counts by username never applies to them.
 
-The independent review found two more causes. The contract never asked for `AXES_LOCKOUT_PARAMETERS`, whose default locks by IP alone, so a host that followed it kept the symptom. And `django-axes` looks the account up under the key named by `AXES_USERNAME_FORM_FIELD`: with a value other than `username` or `email`, a lockout that counts by username never applied to the login form.
+The first independent review found two more causes. The contract never asked for `AXES_LOCKOUT_PARAMETERS`, whose default locks by IP alone, so a host that followed it kept the symptom. And `django-axes` looks the account up under the key named by `AXES_USERNAME_FORM_FIELD`: the first version of the fix ignored that key, so with a value other than `username` or `email` a lockout that counts by username never applied to the login form.
+
+The second review found the last one. No document asked for `AxesStandaloneBackend` or `AxesMiddleware`. A project that followed them recorded the failed logins and never refused one; only the axes checks `axes.W003` and `axes.W002` said so. The harness had both settings, so no test could show it.
 
 The app supports 8.3 and later, and the template pins 8.3.1. The defect predates Sprint 005.
 
@@ -27,7 +29,8 @@ The app supports 8.3 and later, and the template pins 8.3.1. The defect predates
 | `users/lockout.py` | New `account_name`: the lowercase address of any login, cut to the 255 characters of the axes column. It also reads the key named by `AXES_USERNAME_FORM_FIELD` |
 | `users/checks.py` | `users.W002` asks for `AXES_USERNAME_CALLABLE`. New `users.W003` asks for `AXES_LOCKOUT_PARAMETERS` |
 | `tests_harness/settings.py` | Uses the new requirement |
-| `docs/contracts/USERS_CONTRACT.md`, `README.md`, `users/README.md` | The two axes requirements, and `JWTAuthentication` in both READMEs |
+| `docs/contracts/USERS_CONTRACT.md`, `README.md`, `users/README.md` | One settings block with every setting that the app needs, equal in the three documents |
+| `tests_harness/test_documented_host.py` | Creates a new project with that block and checks the lockout at both logins |
 
 Branch/commit: `hotfix/H-001` → `8716760`, and `91445c3` after the review.
 
@@ -35,10 +38,11 @@ Branch/commit: `hotfix/H-001` → `8716760`, and `91445c3` after the review.
 
 | Check | Result |
 | :--- | :--- |
-| `pytest -q` on Django 6.1.4 with axes 9.1.1, and on the exact minimums with axes 8.3.0 | 151 passed on each |
+| `pytest -q` on Django 6.1.4 with axes 9.1.1, and on the exact minimums with axes 8.3.0 | 154 passed on each |
 | `test_token_login_failures_lock_only_their_own_account` on the code of `782d460` | Fails with axes 8.3.0, passes with 9.1.1 |
 | `test_both_logins_and_every_spelling_share_one_allowance` on the code of `782d460` | Fails with both |
 | `test_lockout_holds_for_any_axes_form_field` on the code of `600e68b` | Fails with both for the value `login` |
+| `test_documented_host.py` with each of the two axes settings, the backend, the middleware or `JWTAuthentication` removed from the contract | Fails in the five cases |
 | Suite inside `Django-Pro-Template` 0.2.1, Django 6.0.11, axes 8.3.1 | 172 passed, 21 of them from the template |
 | Six failures on one account, then a login of another from the same IP, in the template | Refused before the fix, accepted after it |
 
@@ -46,6 +50,6 @@ Not verified: PostgreSQL, Redis and a web server over the network.
 
 ## 5. Rule Amendment Check
 
-- [x] Systemic: yes. The harness and the contract covered one login path. `CONTRIBUTING.md` already warns that the harness hides host requirements, so no new rule is proposed.
+- [x] Systemic: yes. The harness hid three host requirements in a row. `test_documented_host.py` now runs what the contract says, so no new rule is proposed.
 - [x] ADR: not applicable.
 - [x] Master Ledger entry added under `[Unreleased]`.

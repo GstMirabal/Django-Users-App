@@ -16,7 +16,10 @@ Found by installing the app in `Django-Pro-Template`.
 - Hosts have to add `AXES_USERNAME_CALLABLE = "users.lockout.account_name"`.
   `users.W002` is reported until they do (`8716760`).
 - Hosts have to set `AXES_LOCKOUT_PARAMETERS`. The new `users.W003` is reported
-  while the per-IP default of `django-axes` applies (`91445c3`).
+  when their settings module does not name it (`91445c3`).
+
+#### Added
+- A test that creates a project with the settings block of the contract.
 
 #### Fixed
 - With `django-axes` 8, failures of the token endpoint were stored with no
@@ -25,6 +28,8 @@ Found by installing the app in `Django-Pro-Template`.
 - With a custom `AXES_USERNAME_FORM_FIELD`, a lockout that counts by username
   never applied to the login form (`91445c3`).
 - `users.W002` missed `django-axes` listed by its config path (`91445c3`).
+- The documents did not ask for the `django-axes` backend and middleware: a host
+  that followed them recorded failed logins and never refused one.
 - The README did not list `JWTAuthentication` among the host requirements.
 
 ### Sprint #005 closeout — two-factor material, suspension and account identity
