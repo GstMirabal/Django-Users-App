@@ -5,11 +5,13 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
+from .identity import UniqueIdentityMixin
+
 User = get_user_model()
 logger = logging.getLogger(__name__)
 
 
-class UserRegistrationSerializer(serializers.ModelSerializer):
+class UserRegistrationSerializer(UniqueIdentityMixin, serializers.ModelSerializer):
     """Serializer purely focused on user creation with strict validation."""
 
     password = serializers.CharField(
