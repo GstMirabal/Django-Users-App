@@ -2,17 +2,17 @@
   "entries": [
     {
       "id": "U-005-1",
-      "title": "check_remediation_chain.py reports planned units as remediation chains",
-      "defect": "Two fix commits that belong to different planned units and touch the same lines are linked as a remediation chain, so a sprint with no rejected round reaches the A-1 stop.",
+      "title": "check_remediation_chain.py counts planned units as remediation chains",
+      "defect": "The check links two fix commits whenever the later one changes lines of the earlier one. It does not tell a correction from a separate unit that the plan already listed. Two pairs of planned units that touch the same lines reach the A-1 stop with no rejected round, although A-1 exists to detect a remediation that does not converge. The script follows the definition in rules/qa_and_testing.md section 4, so the rule has the same defect.",
       "evidence": {
-        "command": "python3 .agents/scripts/check_remediation_chain.py --range <base>..HEAD",
-        "output": "A-1 stop: second remediation chain in the range (exit 2), run before the first gate round"
+        "command": "In a new repository: commit a.py, b.py and a docs/task_scope.md that lists T-01 and T-02 on a.py, T-03 and T-04 on b.py. Then make one fix commit per unit, where T-02 changes the line of T-01 and T-04 the line of T-03. Run python3 .agents/scripts/check_remediation_chain.py --range <plan commit>..HEAD",
+        "output": "chain 1: fix(a): T-01 strip the value, fix(a): T-02 lowercase the value; chain 2: fix(b): T-03 strip the value, fix(b): T-04 lowercase the value; chains: 2; A-1 stop: second remediation chain in the range (exit 2). With T-01 and T-02 alone: chains: 1 (exit 0)"
       },
       "nucleus_artifact": "scripts/check_remediation_chain.py",
-      "proposed_change": "Link two fix commits only when the later one does not belong to a separate unit that task_scope.md listed before the first gate round.",
+      "proposed_change": "Let a fix commit name its unit in a trailer, for example Unit: T-02. Skip a link when both commits name different units and the task_scope.md of the sprint already listed both at the parent of the first fix commit of the range. Reading the plan at that point means a unit added after a rejection still counts. A commit without the trailer keeps the current behaviour. State the same exception in the A-1 definition of rules/qa_and_testing.md section 4.",
       "pin": "v4.46.0",
       "genericized": false,
-      "channel": "B",
+      "channel": "A",
       "recurs": null,
       "status": "drafted"
     }
