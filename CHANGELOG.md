@@ -8,6 +8,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · Versioning: [SemVer](
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-29
+
 ### Hotfix H-001 — failed logins counted per account
 
 Found by installing the app in `Django-Pro-Template`.
