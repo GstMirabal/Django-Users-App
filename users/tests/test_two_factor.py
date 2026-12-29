@@ -1,8 +1,11 @@
 """Storage and use of two-factor material (ADR-0006)."""
 
 import pytest
+from django.core.cache import cache
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
+from rest_framework import status
+from rest_framework.test import APIClient
 
 from users.models import UserSecret, UserSecretAudit
 from users.services import VerificationService
@@ -90,3 +93,21 @@ def test_consume_recovery_code_rejects_anything_else(code: str, enrolled: bool) 
         VerificationService.setup_2fa(user)
 
     assert VerificationService.consume_recovery_code(user, code) is False
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("path", ["me/2fa/setup/", "me/2fa/activate/"])
+def test_two_factor_endpoints_are_throttled(path: str) -> None:
+    """A six-digit token was guessable without any limit."""
+    cache.clear()
+    api = APIClient()
+    api.force_authenticate(UserFactory())
+
+    answers = [
+        api.post(f"/api/v1/users/{path}", {"token": "000000"}, format="json").status_code
+        for _ in range(6)
+    ]
+
+    cache.clear()
+    assert status.HTTP_429_TOO_MANY_REQUESTS not in answers[:5]
+    assert answers[5] == status.HTTP_429_TOO_MANY_REQUESTS

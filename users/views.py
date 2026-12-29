@@ -37,7 +37,7 @@ class UserViewSet(GenericViewSet):
 
     def get_throttles(self):
         """Override to apply sensitive throttling for specific actions."""
-        if self.action in ["register", "verify", "reauth"]:
+        if self.action in ["register", "verify", "reauth", "setup_2fa", "activate_2fa"]:
             self.throttle_scope = "sensitive"
             return [SensitiveScopedRateThrottle()]
         return super().get_throttles()
