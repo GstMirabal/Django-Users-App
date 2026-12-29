@@ -1,6 +1,6 @@
 # 🏁 Walkthrough: USERS
 **File**: `docs/walkthroughs/USERS_WALKTHROUGH.md` (RA-06 Option B naming)
-**Last updated**: Sprint #004
+**Last updated**: Sprint #005
 
 ---
 
@@ -25,10 +25,15 @@
 | #003 | Vault generalised | Exchange columns removed; `/me/secrets/` now writes `dni`, `phone_number`, `date_of_birth` (ADR-0005). |
 | #003 | Module in English | Every `verbose_name`, `__str__`, docstring and comment translated. |
 | #003 | Celery stub deleted | The framework was never wired; tasks ran synchronously behind a stub. |
+| #005 | Two-factor material protected | TOTP secret and recovery codes encrypted; recovery codes stored for the first time, and each spent once (ADR-0006). |
+| #005 | Suspension enforced | A suspended account is inactive, so logins and open sessions stop (ADR-0007). |
+| #005 | Anonymisation completed | IP, suspension reason, unshared addresses and avatar file are erased; the operation can be repeated. |
+| #005 | Account identity guarded | Email changes need step-up and a new verification; emails are lowercase in every write path. |
+| #005 | Client errors answered as such | Duplicate identities and malformed bodies answer `400`. |
 
 ## 2. Current state
 
-The identity domain is an installable Django application, not a project. 61 tests pass here against an in-RAM database, and 79 pass with the app vendored into `Django-Pro-Template` — the second number is the one that means anything, because it is the only run that exercises the app somewhere the test harness did not set the table.
+The identity domain is an installable Django application, not a project. 131 tests pass here against an in-RAM database, on Django 5.2.20 and 6.1.4. The app was last run vendored into `Django-Pro-Template` in Sprint #004, with 79 tests; Sprint #005 did not repeat that run, and it is the only one that exercises the app somewhere the test harness did not set the table.
 
 Sprint #004's audit found sixteen defects, two of them blocking, in code that three previous sprints had declared clean. The worst was that **no account created through the API could ever be verified**: registration issued a code, encrypted it, dropped the plaintext, and told the user to check an email nothing had sent. A suite of 51 tests passed throughout, because none of them followed a user from registration to a verified account.
 
@@ -44,9 +49,11 @@ Implements: `docs/architecture/USERS_BLUEPRINT.md`. Consumed per `docs/contracts
 | :--- | :--- | :--- | :--- |
 | No resend endpoint for an expired verification code; recovery is administrator re-issue. Needs its own rate limiting. | Medium | `:tech-debt:` | `docs/roadmaps/GLOBAL_ROADMAP.md` P1-9 |
 | A step-up grant is keyed by user id, so it applies to every concurrent session of that user, and survives the client discarding its token until the window lapses (ADR-0002 §3). | Medium | `:tech-debt:` | `ADR-0002` |
-| `test_api.py` hardcodes `/api/v1/users/me/2fa/activate/` because `reverse()` does not resolve that nested router action. | Low | `:tech-debt:` | `docs/roadmaps/GLOBAL_ROADMAP.md` P2-7 |
-| No key rotation path: a plain `Fernet(MASTER_KEY)` and a single pepper, so changing either makes stored secrets unreadable and blind indexes unsearchable. | Medium | `:tech-debt:` | `docs/roadmaps/GLOBAL_ROADMAP.md` P1-11 |
-| `graphify-out/` still describes the pre-extraction tree; the graph was not rebuilt because `graphify` is not installed locally. | Low | `:tech-debt:` | Sprint #004 log §8 |
+| The audit trail takes the client IP from `X-Forwarded-For`, which a client can forge. | Medium | `:tech-debt:` | `docs/roadmaps/GLOBAL_ROADMAP.md` P2-12 |
+| Concurrent use of one code or token, and PostgreSQL or MySQL, are not covered by the suite. | Medium | `:tech-debt:` | `docs/roadmaps/GLOBAL_ROADMAP.md` P2-17 |
+| No key rotation path: a plain `Fernet(MASTER_KEY)` and a single pepper, so changing either makes stored secrets unreadable and blind indexes unsearchable. | Medium | `:tech-debt:` | Discarded by the owner in Sprint #005; the contract keeps the warning |
+
+**Resolved in Sprint #005**: recovery codes never stored; TOTP secret in plain text; suspension without effect; `500` on duplicate identities and malformed bodies; two-factor endpoints without a limit; used TOTP tokens accepted again; admin creation page without an email.
 
 **Resolved in Sprint #004**: registration codes undeliverable; throttled endpoints returning 500 in any host; `JWTAuthentication` unstated; axes lockout degraded to per-IP; `language_code` discarded; `anonymize()` leaving profile metadata; TOTP token and user emails in logs. Full list in `docs/audits/AUDIT_004_USERS_APP.md`.
 
@@ -66,7 +73,7 @@ To work on the app itself:
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements-dev.txt
 
-pytest -q            # 61 tests, in-RAM SQLite, no services required
+pytest -q            # 131 tests, in-RAM SQLite, no services required
 ruff check .         # clean, with the S and G rule sets enabled
 ```
 

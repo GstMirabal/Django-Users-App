@@ -90,7 +90,7 @@ codes and permission gates.
 * ![Django](https://img.shields.io/badge/django-%23092e20.svg?style=for-the-badge&logo=django&logoColor=white)
 * ![DRF](https://img.shields.io/badge/django-rest-ff1709?style=for-the-badge&logo=django&logoColor=white)
 
-Verified against Django 5.2 LTS and 6.0, at both ends of the supported range.
+Verified against Django 5.2 LTS and 6.1, at both ends of the supported range.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

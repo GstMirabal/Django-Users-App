@@ -9,11 +9,7 @@ router = DefaultRouter()
 router.register(r"", UserViewSet, basename="user")
 
 urlpatterns = [
-    # Las rutas generadas incluyen:
-    # POST /users/register/
-    # GET, PATCH /users/me/
-    # PATCH /users/me/profile/
-    # PATCH /users/me/secrets/
-    # POST /users/me/anonymize/
+    # The router generates every route documented in
+    # docs/contracts/USERS_CONTRACT.md.
     path("", include(router.urls)),
 ]

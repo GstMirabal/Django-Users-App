@@ -3,24 +3,18 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any
 
-from django.contrib.auth import get_user_model
+from django.conf import settings
 from django.db import transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
-
-from .models import UserProfile, UserSecret
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import AbstractUser
 
 logger = logging.getLogger(__name__)
 
-# `get_user_model()` returns the model *class*, not an instance. The annotation
-# read `AbstractUser` until Sprint #004 and was simply false.
-User: type[AbstractUser] = get_user_model()
 
-
-@receiver(post_save, sender=User)
+@receiver(post_save, sender=settings.AUTH_USER_MODEL)
 def create_user_profile_and_secrets(
     sender: type[AbstractUser],
     instance: AbstractUser,
@@ -46,38 +40,36 @@ def create_user_profile_and_secrets(
     Raises:
         Exception: Re-raised after logging, so the transaction rolls back.
     """
-    if created:
-        try:
-            with transaction.atomic():
-                # Capture temporary registration metadata (if provided during creation)
-                registration_metadata: dict[str, Any] = getattr(
-                    instance, "_registration_metadata", {}
-                )
+    if not created:
+        return
 
-                # Determine initial language preference
-                initial_language: str = registration_metadata.get(
-                    "language_code", "en-us"
-                )
+    try:
+        _provision(instance)
+    except Exception:
+        # The rollback takes the user row with it, so without this record the
+        # only trace is a registration that returned an error and left nothing
+        # behind.
+        logger.exception(
+            "Failed to provision profile and secret vault for user %s; "
+            "rolling back the account creation",
+            instance.pk,
+        )
+        raise
 
-                # 1. Create UserProfile
-                UserProfile.objects.create(
-                    user=instance,
-                    registration_data=registration_metadata,
-                    language_code=initial_language,
-                )
 
-                # 2. Create UserSecret (Empty vault)
-                UserSecret.objects.create(user=instance)
+@transaction.atomic
+def _provision(user: AbstractUser) -> None:
+    """Creates the profile and the empty secret vault of a new user.
 
-        except Exception:
-            # The rollback takes the user row with it, so without this record
-            # the only trace is a registration that returned an error and left
-            # nothing behind. `agents.md §1` requires the log, and catching
-            # only to re-raise — as this did until Sprint #004 — satisfied
-            # neither the rule nor a reader.
-            logger.exception(
-                "Failed to provision profile and secret vault for user %s; "
-                "rolling back the account creation",
-                instance.pk,
-            )
-            raise
+    Args:
+        user (AbstractUser): The user just inserted.
+    """
+    from .models import UserProfile, UserSecret
+
+    metadata: dict[str, Any] = getattr(user, "_registration_metadata", {})
+    UserProfile.objects.create(
+        user=user,
+        registration_data=metadata,
+        language_code=metadata.get("language_code", "en-us"),
+    )
+    UserSecret.objects.create(user=user)

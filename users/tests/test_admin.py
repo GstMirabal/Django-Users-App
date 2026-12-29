@@ -7,9 +7,12 @@ inline surfaces here as a 500 on the user change page.
 
 import pytest
 from django.contrib import admin
+from django.test import RequestFactory
 from django.urls import reverse
 
-from .factories import StaffUserFactory, UserFactory
+from users.models import User
+
+from .factories import DEFAULT_PASSWORD, StaffUserFactory, UserFactory
 
 
 @pytest.fixture
@@ -82,19 +85,17 @@ def test_admin_does_not_render_secret_ciphertext(staff_client) -> None:
     secrets.set_sensitive_data("phone_number", "+34600111222")
     secrets.set_sensitive_data("date_of_birth", "1990-01-01")
     secrets.set_sensitive_data("otp_recovery_codes", "AAAA1111,BBBB2222")
-    secrets.otp_secret_key = "JBSWY3DPEHPK3PXP"
+    secrets.set_sensitive_data("otp_secret", "JBSWY3DPEHPK3PXP")
     secrets.save()
 
-    body = staff_client.get(
-        reverse("admin:users_user_change", args=[user.pk])
-    ).content.decode()
+    body = staff_client.get(reverse("admin:users_user_change", args=[user.pk])).content.decode()
 
     for field in (
         "dni_encrypted",
         "phone_number_encrypted",
         "date_of_birth_encrypted",
-        "otp_recovery_codes",
-        "otp_secret_key",
+        "otp_recovery_codes_encrypted",
+        "otp_secret_encrypted",
         "verification_otp_encrypted",
     ):
         assert f'name="{field}"' not in body, f"{field} is rendered as an input"
@@ -106,11 +107,78 @@ def test_admin_does_not_render_secret_ciphertext(staff_client) -> None:
     ):
         assert ciphertext not in body, "stored ciphertext leaked into the page"
 
-    assert secrets.otp_secret_key not in body, "the TOTP secret leaked into the page"
+    assert secrets.otp_secret_encrypted not in body, "the TOTP secret leaked into the page"
 
     # Non-vacuity: the inline must actually be on the page, otherwise the
     # assertions above would pass for a page that renders no secret fields.
     assert "has_identity_data" in body, (
-        "the secret inline did not render; the assertions above would then pass "
-        "vacuously"
+        "the secret inline did not render; the assertions above would then pass vacuously"
     )
+
+
+@pytest.mark.django_db
+def test_admin_stores_the_email_in_lowercase() -> None:
+    """The change form bypassed the manager, which is what lowercases it."""
+    user = UserFactory()
+    request = RequestFactory().get("/")
+    request.user = StaffUserFactory()
+    form_class = admin.site._registry[User].get_form(request, user)
+    data = {**form_class(instance=user).initial, "email": "Mixed@Example.test"}
+
+    form = form_class(data={key: value for key, value in data.items() if value}, instance=user)
+
+    assert form.is_valid(), form.errors
+    assert form.save().email == "mixed@example.test"
+
+
+def _add_payload(**overrides: str) -> dict[str, str]:
+    """Builds a submission of the user creation page."""
+    return {
+        "email": "New@example.test",
+        "username": "newcomer",
+        "usable_password": "true",
+        "password1": DEFAULT_PASSWORD,
+        "password2": DEFAULT_PASSWORD,
+        # Sent by a page that shows the profile inline; ignored otherwise.
+        "profile-TOTAL_FORMS": "1",
+        "profile-INITIAL_FORMS": "0",
+        "profile-0-role": "premium",
+        "profile-0-timezone": "UTC",
+        "profile-0-preferred_currency": "USD",
+        "profile-0-language_code": "en-us",
+        "secrets-TOTAL_FORMS": "0",
+        "secrets-INITIAL_FORMS": "0",
+        **overrides,
+    }
+
+
+@pytest.mark.django_db
+def test_admin_creates_a_user_with_an_email(staff_client) -> None:
+    """The page never asked for the login identifier and stored it empty."""
+    staff_client.raise_request_exception = False
+
+    response = staff_client.post(reverse("admin:users_user_add"), _add_payload())
+
+    assert response.status_code == 302
+    created = User.objects.get(username="newcomer")
+    assert created.email == "new@example.test"
+    assert created.check_password(DEFAULT_PASSWORD)
+    assert created.profile and created.secrets
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("field", ["email", "username"])
+def test_admin_rejects_the_identity_of_a_deleted_account(staff_client, field: str) -> None:
+    """Neither form saw soft-deleted rows, so the save hit the constraint."""
+    holder, edited = UserFactory(), UserFactory()
+    User.objects.filter(pk=holder.pk).delete()
+    taken = getattr(holder, field)
+
+    added = staff_client.post(reverse("admin:users_user_add"), _add_payload(**{field: taken}))
+    assert field in added.context["adminform"].form.errors
+
+    url = reverse("admin:users_user_change", args=[edited.pk])
+    form = staff_client.get(url).context["adminform"].form
+    data = {name: value for name, value in form.initial.items() if value} | {field: taken}
+    changed = type(form)(data=data, instance=edited)
+    assert list(changed.errors) == [field]

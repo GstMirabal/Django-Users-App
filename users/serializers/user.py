@@ -1,13 +1,14 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
+from .identity import UniqueIdentityMixin
 from .profile import UserProfileSerializer
 
 User = get_user_model()
 
 
-class UserSerializer(serializers.ModelSerializer):
-    """Serializer for reading user data."""
+class UserSerializer(UniqueIdentityMixin, serializers.ModelSerializer):
+    """Reads the caller's account and updates its email and username."""
 
     profile = UserProfileSerializer(read_only=True)
 

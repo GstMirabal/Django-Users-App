@@ -17,9 +17,7 @@ class IsVerified(permissions.BasePermission):
     message = "You must verify your account to perform this action."
 
     def has_permission(self, request: Request, view: APIView) -> bool:
-        return bool(
-            request.user and request.user.is_authenticated and request.user.is_verified
-        )
+        return bool(request.user and request.user.is_authenticated and request.user.is_verified)
 
 
 class IsPremiumUser(permissions.BasePermission):
@@ -37,9 +35,7 @@ class IsPremiumUser(permissions.BasePermission):
         if request.user.is_staff or request.user.is_superuser:
             return True
 
-        return (
-            hasattr(request.user, "profile") and request.user.profile.role == "premium"
-        )
+        return hasattr(request.user, "profile") and request.user.profile.role == "premium"
 
 
 class RequiresStepUp(permissions.BasePermission):

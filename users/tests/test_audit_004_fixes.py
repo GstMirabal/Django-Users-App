@@ -111,9 +111,7 @@ def test_f001_a_host_with_no_receiver_is_warned() -> None:
     the environment, not of the code.
     """
     with patch.object(verification_code_issued, "has_listeners", return_value=False):
-        assert [m.id for m in check_verification_delivery_is_wired(None)] == [
-            "users.W001"
-        ]
+        assert [m.id for m in check_verification_delivery_is_wired(None)] == ["users.W001"]
 
     with patch.object(verification_code_issued, "has_listeners", return_value=True):
         assert check_verification_delivery_is_wired(None) == []

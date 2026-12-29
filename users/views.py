@@ -14,10 +14,14 @@ from . import step_up
 from .defaults import step_up_window_seconds
 from .permissions import IsVerified, RequiresStepUp
 from .serializers import (
+    AnonymizeSerializer,
+    ReauthSerializer,
+    TwoFactorTokenSerializer,
     UserProfileSerializer,
     UserRegistrationSerializer,
     UserSecretSerializer,
     UserSerializer,
+    VerificationSerializer,
 )
 from .services import VerificationService
 from .throttling import SensitiveScopedRateThrottle
@@ -33,7 +37,7 @@ class UserViewSet(GenericViewSet):
 
     def get_throttles(self):
         """Override to apply sensitive throttling for specific actions."""
-        if self.action in ["register", "verify", "reauth"]:
+        if self.action in ["register", "verify", "reauth", "setup_2fa", "activate_2fa"]:
             self.throttle_scope = "sensitive"
             return [SensitiveScopedRateThrottle()]
         return super().get_throttles()
@@ -73,25 +77,19 @@ class UserViewSet(GenericViewSet):
         already-authenticated session — outside brute-force protection
         entirely. The ``sensitive`` throttle remains as a second layer.
         """
-        password = request.data.get("password")
-        if not password:
-            return Response(
-                {"error": "Password is required."}, status=status.HTTP_400_BAD_REQUEST
-            )
+        body = ReauthSerializer(data=request.data)
+        if not body.is_valid():
+            return Response({"error": "Password is required."}, status=status.HTTP_400_BAD_REQUEST)
 
         authenticated = authenticate(
             request=request,
             username=request.user.get_username(),
-            password=password,
+            password=body.validated_data["password"],
         )
 
         if authenticated is None or authenticated.pk != request.user.pk:
-            logger.warning(
-                "Failed step-up re-authentication for user %s", request.user.pk
-            )
-            return Response(
-                {"error": "Incorrect password."}, status=status.HTTP_403_FORBIDDEN
-            )
+            logger.warning("Failed step-up re-authentication for user %s", request.user.pk)
+            return Response({"error": "Incorrect password."}, status=status.HTTP_403_FORBIDDEN)
 
         step_up.grant(request, request.user)
         window_minutes = step_up_window_seconds() // 60
@@ -99,8 +97,7 @@ class UserViewSet(GenericViewSet):
         return Response(
             {
                 "detail": (
-                    "Step-Up validation successful. Access granted for "
-                    f"{window_minutes} minutes."
+                    f"Step-Up validation successful. Access granted for {window_minutes} minutes."
                 )
             },
             status=status.HTTP_200_OK,
@@ -134,23 +131,19 @@ class UserViewSet(GenericViewSet):
     @action(detail=False, methods=["post"], url_path="verify")
     def verify(self, request: Request) -> Response:
         """Verify user account with OTP."""
-        email = request.data.get("email")
-        code = request.data.get("code")
-
-        if not email or not code:
+        body = VerificationSerializer(data=request.data)
+        if not body.is_valid():
             return Response(
                 {"error": "Both 'email' and 'code' must be provided."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         try:
-            user = User.objects.get(email=email)
+            user = User.objects.get(email=body.validated_data["email"])
         except User.DoesNotExist:
-            return Response(
-                {"error": "User does not exist."}, status=status.HTTP_404_NOT_FOUND
-            )
+            return Response({"error": "User does not exist."}, status=status.HTTP_404_NOT_FOUND)
 
-        if VerificationService.verify_account(user, code):
+        if VerificationService.verify_account(user, body.validated_data["code"]):
             return Response(
                 {"detail": "Account verified! You now have full access."},
                 status=status.HTTP_200_OK,
@@ -163,16 +156,29 @@ class UserViewSet(GenericViewSet):
 
     @action(detail=False, methods=["get", "patch"], url_path="me")
     def me(self, request: Request) -> Response:
-        """Fetch or update the current authenticated user's core info."""
+        """Fetches or updates the caller's account.
+
+        The email is the login identifier, so changing it requires a step-up
+        grant and leaves the account unverified until the code issued for the
+        new address is confirmed.
+        """
         user = request.user
 
-        if request.method == "PATCH":
-            serializer = self.get_serializer(user, data=request.data, partial=True)
-            serializer.is_valid(raise_exception=True)
+        if request.method != "PATCH":
+            return Response(self.get_serializer(user).data, status=status.HTTP_200_OK)
+
+        serializer = self.get_serializer(user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        if serializer.validated_data.get("email", user.email) == user.email:
             serializer.save()
             return Response(serializer.data, status=status.HTTP_200_OK)
 
-        serializer = self.get_serializer(user)
+        if not step_up.is_granted(request, user):
+            raise PermissionDenied(RequiresStepUp.message)
+        with transaction.atomic():
+            serializer.save(is_verified=False)
+            VerificationService.initialize_verification_flow(user)
+        logger.info("Email changed for user %s; verification is pending", user.pk)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=["patch"], url_path="me/profile")
@@ -181,9 +187,7 @@ class UserViewSet(GenericViewSet):
         user = request.user
 
         # UserProfile must exist, post_save guarantees atomic synthesis.
-        serializer = UserProfileSerializer(
-            user.profile, data=request.data, partial=True
-        )
+        serializer = UserProfileSerializer(user.profile, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
 
@@ -228,8 +232,7 @@ class UserViewSet(GenericViewSet):
         return Response(
             {
                 "detail": (
-                    "Scan this URI in your authenticator app and SAVE your "
-                    "recovery codes safely."
+                    "Scan this URI in your authenticator app and SAVE your recovery codes safely."
                 ),
                 "otp_uri": data["otp_uri"],
                 "secret": data["secret"],
@@ -244,15 +247,15 @@ class UserViewSet(GenericViewSet):
         Verifies the first TOTP token to activate 2FA on the account.
         """
         user = request.user
-        token = request.data.get("token")
+        body = TwoFactorTokenSerializer(data=request.data)
 
-        if not token:
+        if not body.is_valid():
             return Response(
                 {"error": "6-digit token must be provided."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        if VerificationService.verify_2fa(user, token):
+        if VerificationService.verify_2fa(user, body.validated_data["token"]):
             # Update 2FA flag on User model
             user.two_factor_enabled = True
             user.save(update_fields=["two_factor_enabled"])
@@ -274,16 +277,13 @@ class UserViewSet(GenericViewSet):
         Uses the Manager's SoftDeletion strategy to mutate personal traits.
         """
         user = request.user
-        confirmation = request.data.get("confirmation", "").strip().lower()
+        body = AnonymizeSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
 
-        if confirmation != f"delete {user.email}":
-            raise PermissionDenied(
-                f"Incorrect confirmation. Please type: 'delete {user.email}'"
-            )
+        if body.validated_data["confirmation"].lower() != f"delete {user.email}":
+            raise PermissionDenied(f"Incorrect confirmation. Please type: 'delete {user.email}'")
 
-        logger.warning(
-            "Irreversible anonymisation started for user %s", user.pk
-        )
+        logger.warning("Irreversible anonymisation started for user %s", user.pk)
 
         # Extract the user into a specific single-object QuerySet
         # that utilizes the SoftDeleteQuerySet to trigger the Manager.

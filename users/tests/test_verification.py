@@ -87,9 +87,7 @@ class TestVerificationRules:
         user = UserFactory()
         otp = VerificationService.initialize_verification_flow(user)
 
-        user.secrets.verification_otp_expires_at = timezone.now() - timedelta(
-            minutes=1
-        )
+        user.secrets.verification_otp_expires_at = timezone.now() - timedelta(minutes=1)
         user.secrets.save(update_fields=["verification_otp_expires_at"])
 
         assert VerificationService.verify_account(user, otp) is False
@@ -176,3 +174,12 @@ def test_secret_model_has_no_plaintext_otp_column() -> None:
 
     assert "verification_otp_encrypted" in columns
     assert "verification_otp" not in columns
+
+
+@pytest.mark.django_db
+def test_non_ascii_code_is_rejected_without_an_error() -> None:
+    """`compare_digest` raises on non-ASCII text, which surfaced as a 500."""
+    user = UserFactory()
+    VerificationService.initialize_verification_flow(user)
+
+    assert VerificationService.verify_account(user, "ñññ") is False

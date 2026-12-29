@@ -24,9 +24,7 @@ class UserSecret(models.Model):
     )
 
     # Encrypted identity
-    dni_encrypted = models.TextField(
-        _("National ID (encrypted)"), blank=True, null=True
-    )
+    dni_encrypted = models.TextField(_("National ID (encrypted)"), blank=True, null=True)
     dni_index = models.CharField(
         _("National ID (blind index)"),
         max_length=64,
@@ -38,9 +36,7 @@ class UserSecret(models.Model):
     date_of_birth_encrypted = models.TextField(
         _("Date of birth (encrypted)"), blank=True, null=True
     )
-    phone_number_encrypted = models.TextField(
-        _("Phone number (encrypted)"), blank=True, null=True
-    )
+    phone_number_encrypted = models.TextField(_("Phone number (encrypted)"), blank=True, null=True)
     phone_number_index = models.CharField(
         _("Phone number (blind index)"),
         max_length=64,
@@ -48,9 +44,7 @@ class UserSecret(models.Model):
         blank=True,
         null=True,
     )
-    phone_verified_at = models.DateTimeField(
-        _("Phone verified at"), blank=True, null=True
-    )
+    phone_verified_at = models.DateTimeField(_("Phone verified at"), blank=True, null=True)
 
     # Registration verification code (ADR-0004). Its own encrypted field with
     # an expiry, rather than borrowing a credential column.
@@ -62,14 +56,32 @@ class UserSecret(models.Model):
     )
 
     # Two-factor authentication
-    otp_secret_key = models.CharField(
-        _("2FA secret key"), max_length=255, blank=True, null=True
-    )
-    otp_recovery_codes = models.TextField(
-        _("2FA recovery codes"), blank=True, null=True
+    otp_secret_encrypted = models.TextField(_("2FA secret key (encrypted)"), blank=True, null=True)
+    otp_recovery_codes_encrypted = models.TextField(
+        _("2FA recovery codes (encrypted)"), blank=True, null=True
     )
     updated_at = models.DateTimeField(_("Last updated"), auto_now=True)
     deleted_at = models.DateTimeField(_("Deleted at"), blank=True, null=True, default=None)
+
+    def _encrypted_column(self, field_name: str) -> str:
+        """Resolves a logical field name to the column holding its ciphertext.
+
+        Args:
+            field_name (str): Logical field name, without the `_encrypted`
+                suffix.
+
+        Returns:
+            str: The column name.
+
+        Raises:
+            ValueError: When the model declares no such column. Assigning to a
+                missing column only sets an attribute on the instance, so
+                `save()` would discard the value without an error.
+        """
+        column = f"{field_name}_encrypted"
+        if not hasattr(self, column):
+            raise ValueError(f"UserSecret has no encrypted column for '{field_name}'.")
+        return column
 
     def set_sensitive_data(self, field_name: str, raw_value: str | None) -> None:
         """Encrypts a value into its column, deriving a blind index if one exists.
@@ -79,18 +91,30 @@ class UserSecret(models.Model):
                 suffix (for example `"dni"`).
             raw_value (str | None): The plaintext value, or None to clear both
                 the ciphertext and its index.
+
+        Raises:
+            ValueError: When the field has no encrypted column.
         """
         from ..encryption import encrypt_value, generate_blind_index
 
-        if raw_value is None:
-            setattr(self, f"{field_name}_encrypted", None)
-            if hasattr(self, f"{field_name}_index"):
-                setattr(self, f"{field_name}_index", None)
-            return
-        encrypted = encrypt_value(raw_value)
-        setattr(self, f"{field_name}_encrypted", encrypted)
+        setattr(self, self._encrypted_column(field_name), encrypt_value(raw_value))
         if hasattr(self, f"{field_name}_index"):
             setattr(self, f"{field_name}_index", generate_blind_index(raw_value))
+
+    def save_sensitive_data(self, *field_names: str) -> None:
+        """Saves the columns of the given fields and leaves the others alone.
+
+        A full `save()` writes back every column as it was when the instance
+        was loaded, which can restore a recovery code another request has just
+        spent.
+
+        Args:
+            *field_names (str): Logical field names, without the `_encrypted`
+                suffix.
+        """
+        columns = [self._encrypted_column(name) for name in field_names]
+        indexes = [f"{name}_index" for name in field_names if hasattr(self, f"{name}_index")]
+        self.save(update_fields=[*columns, *indexes, "updated_at"])
 
     def get_sensitive_data(self, field_name: str) -> str | None:
         """Decrypts a stored value.
@@ -102,6 +126,9 @@ class UserSecret(models.Model):
         Returns:
             str | None: The plaintext value, or None when absent or when
                 decryption failed.
+
+        Raises:
+            ValueError: When the field has no encrypted column.
         """
         import logging
 
@@ -110,7 +137,7 @@ class UserSecret(models.Model):
         from ..encryption import decrypt_value
 
         logger = logging.getLogger(__name__)
-        encrypted_val = getattr(self, f"{field_name}_encrypted", None)
+        encrypted_val = getattr(self, self._encrypted_column(field_name))
 
         try:
             return decrypt_value(encrypted_val)

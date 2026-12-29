@@ -7,7 +7,10 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, TypedDict
 
 import pyotp
+from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
+from django.db import transaction
 from django.utils import timezone
 
 from .defaults import two_factor_issuer_name, verification_otp_ttl_minutes
@@ -17,6 +20,11 @@ if TYPE_CHECKING:
     from .models.user import User
 
 logger = logging.getLogger(__name__)
+
+TOTP_DRIFT_STEPS = 1
+# How long one token stays valid: its own 30-second step plus the drift on each
+# side. Forgetting a used token any sooner would let it be accepted again.
+TOTP_LIFETIME_SECONDS = 30 * (2 * TOTP_DRIFT_STEPS + 1)
 UserModel = get_user_model()
 
 
@@ -68,9 +76,7 @@ class VerificationService:
                 use the signal.
         """
         otp = VerificationService.generate_otp()
-        expires_at = timezone.now() + timedelta(
-            minutes=verification_otp_ttl_minutes()
-        )
+        expires_at = timezone.now() + timedelta(minutes=verification_otp_ttl_minutes())
 
         user.secrets.set_sensitive_data("verification_otp", otp)
         user.secrets.verification_otp_expires_at = expires_at
@@ -87,9 +93,7 @@ class VerificationService:
         # never read back, so this signal carries the only readable copy that
         # will ever exist. A project with no receiver connected is warned by
         # the `users.W001` system check.
-        verification_code_issued.send(
-            sender=type(user), user=user, code=otp, expires_at=expires_at
-        )
+        verification_code_issued.send(sender=type(user), user=user, code=otp, expires_at=expires_at)
         return otp
 
     @staticmethod
@@ -115,7 +119,8 @@ class VerificationService:
 
         # Constant-time comparison: the code is short and guessable enough that
         # a timing side channel is worth closing.
-        if not secrets_module.compare_digest(stored, code):
+        # Bytes, because `compare_digest` raises TypeError on non-ASCII text.
+        if not secrets_module.compare_digest(stored.encode(), code.encode()):
             logger.warning("Invalid verification code presented for user %s", user.pk)
             return False
 
@@ -139,12 +144,8 @@ class VerificationService:
             field (str): Which secret field the event concerns.
             action (str): Short action verb.
         """
-        from django.apps import apps
-
         audit_model = apps.get_model("users", "UserSecretAudit")
-        audit_model.objects.create(
-            user=user, field_affected=field, action_type=action
-        )
+        audit_model.objects.create(user=user, field_affected=field, action_type=action)
 
     @staticmethod
     def setup_2fa(user: User) -> Setup2FAResult:
@@ -162,14 +163,13 @@ class VerificationService:
         # Generate 8 recovery codes (8 chars each)
         alphabet = string.ascii_uppercase + string.digits
         recovery_list = [
-            "".join(secrets_module.choice(alphabet) for _ in range(8))
-            for _ in range(8)
+            "".join(secrets_module.choice(alphabet) for _ in range(8)) for _ in range(8)
         ]
 
-        user.secrets.otp_secret_key = secret
+        user.secrets.set_sensitive_data("otp_secret", secret)
         # Store as encrypted CSV
         user.secrets.set_sensitive_data("otp_recovery_codes", ",".join(recovery_list))
-        user.secrets.save()
+        user.secrets.save_sensitive_data("otp_secret", "otp_recovery_codes")
 
         otp_uri = pyotp.totp.TOTP(secret).provisioning_uri(
             name=user.email, issuer_name=two_factor_issuer_name()
@@ -179,26 +179,69 @@ class VerificationService:
 
     @staticmethod
     def verify_2fa(user: User, token: str) -> bool:
+        """Validates a TOTP token, accepting each one only once.
+
+        Args:
+            user (User): The account presenting the token.
+            token (str): The six-digit token. One step of clock drift is
+                tolerated in either direction.
+
+        Returns:
+            bool: True when the token was valid and had not been used.
         """
-        Validates a TOTP token with Drift Protection and Anti-Replay.
-        """
-        if not user.secrets.otp_secret_key:
+        # pyotp treats other Unicode digits as equal to 0-9. Without this check
+        # a used token was accepted again in full-width digits, because the
+        # replay record is keyed by the text.
+        if not (token.isascii() and token.isdigit()):
             return False
 
-        from django.core.cache import cache
-
-        # 1. Anti-Replay: Verify if the token was already used in the current window
-        cache_key = f"totp_used_{user.id}_{token}"
-        if cache.get(cache_key):
-            logger.warning(
-                "TOTP replay attempt for user %s", user.id
-            )
+        secret = user.secrets.get_sensitive_data("otp_secret")
+        if not secret or not pyotp.TOTP(secret).verify(token, valid_window=TOTP_DRIFT_STEPS):
             return False
 
-        totp = pyotp.TOTP(user.secrets.otp_secret_key)
-        is_valid = totp.verify(token, valid_window=1)
+        # `add` writes only when the key is absent, so two concurrent requests
+        # cannot both spend one token.
+        if not cache.add(f"totp_used_{user.id}_{token}", True, timeout=TOTP_LIFETIME_SECONDS):
+            logger.warning("TOTP replay attempt for user %s", user.id)
+            return False
+        return True
 
-        if is_valid:
-            cache.set(cache_key, True, timeout=60)
+    @staticmethod
+    @transaction.atomic
+    def consume_recovery_code(user: User, code: str) -> bool:
+        """Redeems a recovery code, which stops working once accepted.
 
-        return is_valid
+        No endpoint calls this. Asking for a second factor at login belongs to
+        the host project, which calls this method when the user has lost the
+        authenticator (ADR-0006).
+
+        Args:
+            user (User): The account presenting the code.
+            code (str): The code supplied by the caller. Case and surrounding
+                whitespace are ignored.
+
+        Returns:
+            bool: True when the code was valid and has now been spent.
+        """
+        candidate = code.strip().upper().encode()
+
+        # The row lock stops two concurrent requests from spending one code.
+        vault = apps.get_model("users", "UserSecret").objects.select_for_update().get(user=user)
+        codes = (vault.get_sensitive_data("otp_recovery_codes") or "").split(",")
+        remaining = [
+            stored
+            for stored in codes
+            if not secrets_module.compare_digest(stored.encode(), candidate)
+        ]
+        if not candidate or len(remaining) == len(codes):
+            logger.warning("Invalid recovery code presented for user %s", user.pk)
+            return False
+
+        vault.set_sensitive_data("otp_recovery_codes", ",".join(remaining) or None)
+        vault.save_sensitive_data("otp_recovery_codes")
+        VerificationService._audit(user, "otp_recovery_codes", "CONSUME")
+
+        # Without this, a later save() of the caller's cached vault would
+        # restore the spent code.
+        user.secrets.refresh_from_db(fields=["otp_recovery_codes_encrypted"])
+        return True

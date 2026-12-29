@@ -1,8 +1,11 @@
 from typing import Any
 
+from django.db import transaction
+from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
-from ..models import UserSecret
+from ..encryption import generate_blind_index
+from ..models import UserSecret, UserSecretAudit
 
 # Logical field names, without the `_encrypted` suffix. Each is written through
 # `UserSecret.set_sensitive_data`, which encrypts it and derives a blind index
@@ -24,13 +27,31 @@ class UserSecretSerializer(serializers.Serializer):
     consumers.
     """
 
-    dni = serializers.CharField(
-        write_only=True, required=False, allow_blank=True, max_length=64
-    )
+    dni = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=64)
     phone_number = serializers.CharField(
         write_only=True, required=False, allow_blank=True, max_length=32
     )
     date_of_birth = serializers.DateField(write_only=True, required=False)
+
+    def validate_dni(self, value: str) -> str:
+        """Rejects an identity number another account already stored.
+
+        The blind index is unique in the database, so without this check a
+        repeated value surfaced as a `500`.
+
+        Args:
+            value (str): The identity number supplied by the caller.
+
+        Returns:
+            str: The same value.
+
+        Raises:
+            serializers.ValidationError: When another vault holds the value.
+        """
+        holders = UserSecret.objects.filter(dni_index=generate_blind_index(value))
+        if value and holders.exclude(pk=self.instance.pk).exists():
+            raise serializers.ValidationError(_("This value is already in use."), code="unique")
+        return value
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         """Rejects a request that would write nothing.
@@ -50,6 +71,7 @@ class UserSecretSerializer(serializers.Serializer):
             )
         return attrs
 
+    @transaction.atomic
     def update(self, instance: UserSecret, validated_data: dict[str, Any]) -> UserSecret:
         """Encrypts each supplied value and records an audit entry per field.
 
@@ -60,30 +82,20 @@ class UserSecretSerializer(serializers.Serializer):
         Returns:
             UserSecret: The saved instance.
         """
-        from django.apps import apps
-
-        audit_model = apps.get_model("users", "UserSecretAudit")
         ip_address = self._client_ip()
-        touched: list[str] = []
+        touched = [field for field in SENSITIVE_FIELDS if field in validated_data]
 
-        for field in SENSITIVE_FIELDS:
-            if field not in validated_data:
-                continue
-
-            raw = validated_data[field]
+        for field in touched:
             # A DateField arrives as a date object; the vault stores strings.
-            instance.set_sensitive_data(field, str(raw) if raw != "" else None)
-            touched.append(field)
-
-            audit_model.objects.create(
+            instance.set_sensitive_data(field, str(validated_data[field]) or None)
+            UserSecretAudit.objects.create(
                 user=instance.user,
                 field_affected=field,
                 action_type="UPDATE",
                 ip_address=ip_address,
             )
 
-        instance.save()
-        self._touched = touched
+        instance.save_sensitive_data(*touched)
         return instance
 
     def _client_ip(self) -> str | None:

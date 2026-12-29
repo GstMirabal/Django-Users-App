@@ -2,9 +2,9 @@
 **File**: `docs/architecture/USERS_BLUEPRINT.md` (RA-06 Option B naming)
 **Status**: `DRAFT`
 **Sprint of origin**: #000
-**Last Audit Sprint**: #003
-**Last Audit Date**: 2026-07-30
-**Last Audit Commit SHA**: ec5108c
+**Last Audit Sprint**: #005
+**Last Audit Date**: 2026-12-29
+**Last Audit Commit SHA**: cb19a27
 
 ---
 
@@ -34,12 +34,12 @@ Contracts (formal interfaces this module exposes):
 | :--- | :--- | :--- | :--- |
 | `POST /api/v1/users/register/` | REST | `AllowAny`, throttle `sensitive` (5/min) | `docs/contracts/USERS_CONTRACT.md` |
 | `POST /api/v1/users/verify/` | REST | `AllowAny`, throttle `sensitive` | `docs/contracts/USERS_CONTRACT.md` |
-| `GET, PATCH /api/v1/users/me/` | REST | `IsAuthenticated` | `docs/contracts/USERS_CONTRACT.md` |
+| `GET, PATCH /api/v1/users/me/` | REST | `IsAuthenticated`; an email change also needs `RequiresStepUp` | `docs/contracts/USERS_CONTRACT.md` |
 | `PATCH /api/v1/users/me/profile/` | REST | `IsAuthenticated` | `docs/contracts/USERS_CONTRACT.md` |
 | `PATCH /api/v1/users/me/secrets/` | REST | `IsAuthenticated` + `IsVerified` + `RequiresStepUp` | `docs/contracts/USERS_CONTRACT.md` |
 | `POST /api/v1/users/me/reauth/` | REST | `IsAuthenticated`, throttle `sensitive` | `docs/contracts/USERS_CONTRACT.md` |
-| `POST /api/v1/users/me/2fa/setup/` | REST | `IsAuthenticated` | `docs/contracts/USERS_CONTRACT.md` |
-| `POST /api/v1/users/me/2fa/activate/` | REST | `IsAuthenticated` | `docs/contracts/USERS_CONTRACT.md` |
+| `POST /api/v1/users/me/2fa/setup/` | REST | `IsAuthenticated`, throttle `sensitive` | `docs/contracts/USERS_CONTRACT.md` |
+| `POST /api/v1/users/me/2fa/activate/` | REST | `IsAuthenticated`, throttle `sensitive` | `docs/contracts/USERS_CONTRACT.md` |
 | `POST /api/v1/users/me/anonymize/` | REST | `IsAuthenticated` + `IsVerified` + `RequiresStepUp` | `docs/contracts/USERS_CONTRACT.md` |
 
 Data model (summary only — full schemas belong in the contract):
@@ -47,7 +47,7 @@ Data model (summary only — full schemas belong in the contract):
 - **`Address`**: reusable postal address; referenced twice by `User` (`billing_address`, `shipping_address`, both `SET_NULL`).
 - **`User`** (`AbstractUser`): UUID PK, unique `email` (the `USERNAME_FIELD`), unique `username`; security telemetry (`last_ip_address`, `failed_login_attempts`, `password_changed_at`); lifecycle flags (`is_verified`, `two_factor_enabled`, `is_suspended`, `is_anonymized`, `deleted_at`). Indexed on `email` and `username`.
 - **`UserProfile`** (1:1 `User`, `CASCADE`): `role` (`free`/`premium`/`admin`), locale preferences, avatar, bio, legal-consent timestamps, `registration_data` JSON, `deleted_at`.
-- **`UserSecret`** (1:1 `User`, `CASCADE`): Fernet-encrypted `*_encrypted` columns paired with HMAC-SHA256 `*_index` blind-index columns for exact-match lookup (`dni`, `phone_number`); plus `date_of_birth_encrypted`, `otp_secret_key`, `otp_recovery_codes`, and `verification_otp_encrypted` / `verification_otp_expires_at`. Exchange-specific columns were removed in ADR-0005.
+- **`UserSecret`** (1:1 `User`, `CASCADE`): Fernet-encrypted `*_encrypted` columns paired with HMAC-SHA256 `*_index` blind-index columns for exact-match lookup (`dni`, `phone_number`); plus `date_of_birth_encrypted`, `otp_secret_encrypted`, `otp_recovery_codes_encrypted`, and `verification_otp_encrypted` / `verification_otp_expires_at`. Exchange-specific columns were removed in ADR-0005.
 - **`UserSecretAudit`** (FK `User`, `CASCADE`): append-only trail of `field_affected` / `action_type` / `timestamp` / `ip_address`, ordered newest-first.
 
 Manager layer:
@@ -77,11 +77,13 @@ Manager layer:
 
 **Flow 4 — TOTP enrolment**
 1. `POST /me/2fa/setup/` — rejected if `two_factor_enabled` is already true; otherwise generates a base32 secret, 8 recovery codes (stored encrypted as CSV), and returns the `otpauth://` provisioning URI.
-2. `POST /me/2fa/activate/` — `verify_2fa` checks a cache key `totp_used_<user_id>_<token>` for replay, validates with `valid_window=1`, caches the token for 60 s, then sets `two_factor_enabled = True`.
+2. `POST /me/2fa/activate/` — `verify_2fa` checks a cache key `totp_used_<user_id>_<token>` for replay, validates with `valid_window=1`, caches the token for the 90 s it stays valid, then sets `two_factor_enabled = True`. Only ASCII digits are accepted.
+3. `VerificationService.consume_recovery_code` spends one stored code under a row lock and appends a `CONSUME` audit entry. The host calls it, and `verify_2fa`, at login.
 
 **Flow 5 — GDPR anonymization**
 1. `POST /me/anonymize/` requires the literal confirmation string `delete <email>`.
-2. `SoftDeleteQuerySet.anonymize()` rewrites identity to `anon_<uuid>@user-app-template.internal`, sets an unusable password, wipes profile bio/avatar/marketing consent, nulls every encrypted column and blind index, then soft-deletes the row and its satellites.
+2. `SoftDeleteQuerySet.anonymize()` rewrites identity to `anon_<uuid>@user-app-template.internal`, sets an unusable password, clears the last IP and the suspension reason, wipes profile bio/avatar/marketing consent, nulls every encrypted column and blind index, then soft-deletes the row and its satellites. A postal address is deleted when no other row refers to it, and the avatar file when the transaction commits.
+3. The operation can be repeated over rows already anonymised; their deletion date is kept.
 
 ## 5. Crosscutting Concepts
 
@@ -92,17 +94,20 @@ Manager layer:
 | **Soft deletion** | `deleted_at` on `User`, `UserProfile`, `UserSecret`; propagated in one `transaction.atomic()` block. Default manager filters them out. |
 | **Circular-import avoidance** | `signals.py` and `managers.py` resolve satellite models lazily via `apps.get_model()` (RA-02 `LAZY_SIGNAL_PARADIGM`). |
 | **Write-only secrets** | Every sensitive serializer field is `write_only=True`, so stored values can never be read back through the API. |
-| **Throttling** | `ScopedRateThrottle` with scope `sensitive` (5/minute) on `register`, `verify`, `reauth`. |
+| **Throttling** | `ScopedRateThrottle` with scope `sensitive` (5/minute) on `register`, `verify`, `reauth`, `2fa/setup`, `2fa/activate`. |
+| **Partial vault writes** | `UserSecret.save_sensitive_data()` saves only the named columns, so a stale instance cannot restore a value another request has cleared. |
 
 ## 6. Non-negotiable Constraints
 
 | Constraint | Verification |
 | :--- | :--- |
+| A suspended account is inactive. | `User.save()` clears `is_active` while `is_suspended` is true; `test_suspension.py`. |
+| Stored emails are lowercase. | Every write path lowercases them and migration `0012` converted earlier rows; `test_stored_emails.py`. |
 | No PII column is stored in plaintext. | `grep -n "_encrypted" users/models/secrets.py` — every PII field ends in `_encrypted`; assert no sibling plaintext column exists. |
 | Secrets are never readable through the API. | Every field in `UserSecretSerializer` declares `write_only=True`. |
 | Anonymization is irreversible. | `SoftDeleteQuerySet.restore()` filters `is_anonymized=False`, so anonymized rows can never be restored. |
 | Audit history cannot be physically deleted. | `AuditQuerySet.hard_delete()` raises `NotImplementedError`. |
-| A TOTP token cannot be replayed inside its window, across workers. | Cache key `totp_used_<user_id>_<token>` set for 60 s, on the shared backend required by ADR-0001. |
+| A TOTP token cannot be replayed inside its window, across workers. | Cache key `totp_used_<user_id>_<token>` set for 90 s, the life of a token, on the shared backend required by ADR-0001. |
 | Credentials must come from a CSPRNG, never `random`. | `test_verification.py::test_generator_does_not_use_the_random_module`. |
 | A verification code expires. | `verification_otp_expires_at` is enforced in `verify_account`. |
 | Step-up gated endpoints must be reachable by both client styles. | `test_step_up.py` covers session and bearer-token paths. |
@@ -117,6 +122,8 @@ This module's ADR log — link, don't restate:
 - `docs/decisions/ADR-0002-hybrid-step-up-authentication.md`: step-up resolves through the session and a shared-cache grant, so token clients can reach gated endpoints.
 - `docs/decisions/ADR-0004-dedicated-encrypted-otp-storage.md`: the verification code has its own encrypted column, with an expiry.
 - `docs/decisions/ADR-0005-generic-secret-vault.md`: exchange-specific columns removed; the vault and its endpoint serve generic identity data.
+- `docs/decisions/ADR-0006-encrypted-two-factor-material.md`: the TOTP secret and the recovery codes are encrypted columns of the vault.
+- `docs/decisions/ADR-0007-suspension-through-is-active.md`: a suspension takes effect through `is_active`.
 
 Still undocumented, inherited (retroactive candidates, `§3.1` triggers in brackets):
 

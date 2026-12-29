@@ -4,6 +4,8 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework import status
 
+from .factories import VerifiedUserFactory
+
 User = get_user_model()
 
 
@@ -65,9 +67,7 @@ class TestUserAPI:
         otp = user.secrets.get_sensitive_data("verification_otp")
 
         verify_url = reverse("users:user-verify")
-        response = client.post(
-            verify_url, {"email": "verify@user-app-template.com", "code": otp}
-        )
+        response = client.post(verify_url, {"email": "verify@user-app-template.com", "code": otp})
 
         assert response.status_code == status.HTTP_200_OK
         user.refresh_from_db()
@@ -85,9 +85,7 @@ class TestUserAPI:
 
         url = reverse("users:user-secrets")
         # Should fail with 403 because no Step-Up session exists yet (SessionAuth)
-        response = client.patch(
-            url, {"dni": "12345678Z"}, content_type="application/json"
-        )
+        response = client.patch(url, {"dni": "12345678Z"}, content_type="application/json")
         assert response.status_code == status.HTTP_403_FORBIDDEN
 
     def test_step_up_reauth_flow(self, client):
@@ -102,16 +100,12 @@ class TestUserAPI:
         client.force_login(user)
 
         reauth_url = reverse("users:user-reauth")
-        response = client.post(
-            reauth_url, {"password": password}, content_type="application/json"
-        )
+        response = client.post(reauth_url, {"password": password}, content_type="application/json")
         assert response.status_code == status.HTTP_200_OK
 
         # Now secrets should be accessible
         url = reverse("users:user-secrets")
-        response = client.patch(
-            url, {"dni": "87654321X"}, content_type="application/json"
-        )
+        response = client.patch(url, {"dni": "87654321X"}, content_type="application/json")
         assert response.status_code == status.HTTP_200_OK
 
     def test_2fa_anti_replay(self, client):
@@ -123,25 +117,53 @@ class TestUserAPI:
             is_verified=True,
         )
         secret = pyotp.random_base32()
-        user.secrets.otp_secret_key = secret
+        user.secrets.set_sensitive_data("otp_secret", secret)
         user.secrets.save()
 
         totp = pyotp.TOTP(secret)
         token = totp.now()
 
         client.force_login(user)
-        # Hardcoded path: reverse() does not resolve nested router actions
-        # here. Tracked for cleanup in the test-suite unification sprint.
-        activate_url = "/api/v1/users/me/2fa/activate/"
+        activate_url = reverse("users:user-activate-2fa")
 
         # 1. First use: Success
-        response = client.post(
-            activate_url, {"token": token}, content_type="application/json"
-        )
+        response = client.post(activate_url, {"token": token}, content_type="application/json")
         assert response.status_code == status.HTTP_200_OK
 
         # 2. Replay usage: Failure
-        response = client.post(
-            activate_url, {"token": token}, content_type="application/json"
-        )
+        response = client.post(activate_url, {"token": token}, content_type="application/json")
         assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_me_returns_the_callers_account(self, client):
+        """The read path exposes the documented fields and nothing else."""
+        user = VerifiedUserFactory()
+        client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+
+        response = client.get("/api/v1/users/me/")
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data["email"] == user.email
+        assert set(response.data) == {
+            "id",
+            "email",
+            "username",
+            "is_verified",
+            "profile",
+            "failed_login_attempts",
+            "date_joined",
+        }
+
+    def test_profile_update_ignores_the_role(self, client):
+        """Preferences are writable; a user cannot promote themselves."""
+        user = VerifiedUserFactory()
+        client.force_login(user, backend="django.contrib.auth.backends.ModelBackend")
+
+        response = client.patch(
+            "/api/v1/users/me/profile/",
+            {"bio": "Hello", "role": "admin"},
+            content_type="application/json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK
+        user.profile.refresh_from_db()
+        assert (user.profile.bio, user.profile.role) == ("Hello", "free")

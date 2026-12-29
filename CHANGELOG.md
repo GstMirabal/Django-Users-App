@@ -8,6 +8,50 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · Versioning: [SemVer](
 
 ## [Unreleased]
 
+### Sprint #005 closeout — two-factor material, suspension and account identity
+
+An audit of the dependencies and of the code. Four changes are breaking, so the
+next release is a major version. *Upgrading from 2.x* in
+`docs/contracts/USERS_CONTRACT.md` lists what a host has to do.
+
+#### Breaking
+- The vault columns `otp_secret_key` and `otp_recovery_codes` are now
+  `otp_secret_encrypted` and `otp_recovery_codes_encrypted`. Migration `0010`
+  encrypts the stored secrets, which were in plain text (`b95b404`, ADR-0006).
+- A suspended account is deactivated, so it can no longer log in or use an open
+  session. Migration `0011` applies it to accounts already suspended
+  (`0bbe58b`, ADR-0007).
+- Changing the email needs step-up, and the new address has to be verified
+  (`a8bc3ae`).
+- Dependency floors: Django 5.2.20, DRF 3.18.2, cryptography 50.0.0, Pillow
+  13.0.0 (`c1ad808`).
+
+#### Added
+- `VerificationService.consume_recovery_code`, which spends a recovery code once.
+  A host calls it at login (`3f5ef0d`).
+
+#### Fixed
+- Recovery codes were shown to the user and never stored (`b95b404`).
+- `anonymize()` left the last IP, the suspension reason, postal addresses and the
+  avatar file (`8d64968`). Repeating it clears all but the avatar files of
+  accounts anonymised by earlier versions (`c2d9714`).
+- Requests that answered `500` now answer `400`: a stored email, username or
+  identity number, a malformed body, and a non-ASCII code (`de38470`, `0404b52`,
+  `2d4a7da`, `0bfbf92`, `518c51e`).
+- A used TOTP token was accepted again in other Unicode digits, and after 60 of
+  its 90 seconds (`734b90d`).
+- The two-factor endpoints had no request limit (`ea7da05`).
+- Emails stored with capitals. Migration `0012` lowercases them, and stops
+  without changes if two accounts collide (`3325257`, `f81f83e`, `6746c8a`).
+- A vault write could restore a recovery code spent by another request
+  (`43e870c`).
+- The admin creation page did not ask for the email and failed when a profile was
+  submitted. Both admin forms accepted the identity of a deleted account
+  (`8340a71`).
+
+#### Known
+- Pillow `CVE-2026-137940` has no fixed release.
+
 ### Framework pin
 
 - `chore(deps): pin .agents to v4.46.0 #004`. The bridge installer was re-run:

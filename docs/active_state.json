@@ -8,10 +8,15 @@
     "onboarding_sprint": "000"
   },
   "current_sprint": {
-    "id": 4,
-    "last_audit_sprint": 4,
+    "id": 5,
+    "last_audit_sprint": 5,
     "last_audit_commit_sha": "b7bb710",
-    "status": "CLOSED"
+    "status": "CLOSED_SUCCESSFULLY",
+    "layer": "backend",
+    "app": "users",
+    "path": "docs/sprints/005-backend-users",
+    "branch": "ai-sprint/005",
+    "name": "dependency floors and identity defects"
   },
   "active_layer": "extraction",
   "active_app": "users",
@@ -60,7 +65,7 @@
   },
   "stack": {
     "language": "Python 3.13",
-    "framework": "Django 5.2 LTS to 6.0 (verified at both ends)",
+    "framework": "Django 5.2 LTS to 6.1 (verified at both ends)",
     "api": "Django REST Framework",
     "database": "host's choice; the suite runs on in-RAM SQLite",
     "auth": "SimpleJWT + django-axes",
@@ -69,7 +74,15 @@
     "test_runner": "pytest + pytest-django against tests_harness/",
     "cache": "host must supply one shared across workers (contract requirement)"
   },
-  "status": "SESSION_LOCKED",
-  "topology_version": 1,
-  "session_id": "015928f5-4ccb-4b7f-9adc-f6eec479489b"
+  "status": "CLOSED_SUCCESSFULLY",
+  "topology_version": "2.0.1-005-closed_successfully",
+  "session_id": "20261229T062544Z-5207",
+  "session_tool": "claude-code",
+  "delegation_mode": "native",
+  "start_time": "2026-12-29T06:25:44Z",
+  "last_updated": "2026-12-29T07:25:29Z",
+  "session_count": 2,
+  "end_time": "2026-12-29T07:25:28Z",
+  "resume_pointer": {},
+  "last_close_commit": "049645f92fda4429d00c10523affbfb3d6a8acaf"
 }

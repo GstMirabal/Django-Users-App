@@ -89,11 +89,30 @@ class TestVaultWrites:
         )
 
         audited = set(
-            UserSecretAudit.objects.filter(user=user).values_list(
-                "field_affected", flat=True
-            )
+            UserSecretAudit.objects.filter(user=user).values_list("field_affected", "action_type")
         )
-        assert {"dni", "date_of_birth"} <= audited
+        assert {("dni", "UPDATE"), ("date_of_birth", "UPDATE")} <= audited
+
+    def test_repeated_dni_is_a_client_error(self, stepped_up) -> None:
+        """The unique blind index turned a repeated value into a 500."""
+        client, user, headers = stepped_up
+        other = VerifiedUserFactory().secrets
+        other.set_sensitive_data("dni", "12345678Z")
+        other.save()
+        client.raise_request_exception = False
+
+        def write(dni: str) -> int:
+            return client.patch(
+                SECRETS_URL, {"dni": dni}, content_type="application/json", **headers
+            ).status_code
+
+        assert write("12345678Z") == status.HTTP_400_BAD_REQUEST
+        assert write("87654321X") == status.HTTP_200_OK
+        assert write("87654321X") == status.HTTP_200_OK, "a user may resubmit their own value"
+        assert write("") == status.HTTP_200_OK, "an empty value clears the field"
+        user.secrets.refresh_from_db()
+        assert user.secrets.dni_encrypted is None
+        assert user.secrets.dni_index is None
 
     def test_stored_values_are_never_returned(self, stepped_up) -> None:
         """Write-only means a value can be overwritten but never read back."""
@@ -111,9 +130,7 @@ class TestVaultWrites:
     def test_empty_payload_is_rejected(self, stepped_up) -> None:
         client, _user, headers = stepped_up
 
-        response = client.patch(
-            SECRETS_URL, {}, content_type="application/json", **headers
-        )
+        response = client.patch(SECRETS_URL, {}, content_type="application/json", **headers)
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
@@ -138,9 +155,9 @@ def test_setup_2fa_is_a_staticmethod() -> None:
     It worked only because the class attribute resolves to a plain function;
     instantiating the service and calling it would have broken.
     """
-    assert isinstance(
-        VerificationService.__dict__["setup_2fa"], staticmethod
-    ), "setup_2fa is not a staticmethod, unlike every sibling on the service"
+    assert isinstance(VerificationService.__dict__["setup_2fa"], staticmethod), (
+        "setup_2fa is not a staticmethod, unlike every sibling on the service"
+    )
 
     user = VerifiedUserFactory()
     result = VerificationService.setup_2fa(user)
@@ -184,7 +201,7 @@ def test_anonymisation_clears_the_whole_vault() -> None:
     secrets.set_sensitive_data("dni", "12345678Z")
     secrets.set_sensitive_data("phone_number", "+34600111222")
     secrets.set_sensitive_data("date_of_birth", "1990-01-01")
-    secrets.otp_secret_key = "JBSWY3DPEHPK3PXP"
+    secrets.set_sensitive_data("otp_secret", "JBSWY3DPEHPK3PXP")
     secrets.save()
     VerificationService.initialize_verification_flow(user)
 
@@ -198,7 +215,7 @@ def test_anonymisation_clears_the_whole_vault() -> None:
         "phone_number_index",
         "date_of_birth_encrypted",
         "verification_otp_encrypted",
-        "otp_secret_key",
-        "otp_recovery_codes",
+        "otp_secret_encrypted",
+        "otp_recovery_codes_encrypted",
     ):
         assert getattr(secrets, column) is None, f"{column} survived anonymisation"

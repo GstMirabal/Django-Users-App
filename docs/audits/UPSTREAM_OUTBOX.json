@@ -1,0 +1,20 @@
+{
+  "entries": [
+    {
+      "id": "U-005-1",
+      "title": "check_remediation_chain.py reports planned units as remediation chains",
+      "defect": "Two fix commits that belong to different planned units and touch the same lines are linked as a remediation chain, so a sprint with no rejected round reaches the A-1 stop.",
+      "evidence": {
+        "command": "python3 .agents/scripts/check_remediation_chain.py --range <base>..HEAD",
+        "output": "A-1 stop: second remediation chain in the range (exit 2), run before the first gate round"
+      },
+      "nucleus_artifact": "scripts/check_remediation_chain.py",
+      "proposed_change": "Link two fix commits only when the later one does not belong to a separate unit that task_scope.md listed before the first gate round.",
+      "pin": "v4.46.0",
+      "genericized": false,
+      "channel": "B",
+      "recurs": null,
+      "status": "drafted"
+    }
+  ]
+}

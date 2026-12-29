@@ -45,12 +45,6 @@ ignore = [
 # only inside the suite.
 "users/tests/*.py" = ["S101", "S105", "S106"]
 
-# The settings package chains `from .previous import *` so each module sees the
-# values the earlier ones produced — the standard Django split-settings shape.
-# Modules and classes are imported explicitly in every file; only setting
-# values arrive through the star import, which is what F403/F405 flag here.
-"backend/config/settings/*.py" = ["F403", "F405"]
-
 [format]
 quote-style = "double"
 indent-style = "space"

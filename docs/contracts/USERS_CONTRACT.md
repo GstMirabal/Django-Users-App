@@ -1,8 +1,8 @@
 # 📄 Contract: USERS
 **File**: `docs/contracts/USERS_CONTRACT.md` (RA-06 Option B naming)
 **Module**: USERS
-**Last Audit Sprint**: #004
-**Last Audit Date**: 2026-08-01
+**Last Audit Sprint**: #005
+**Last Audit Date**: 2026-12-29
 
 ---
 
@@ -19,7 +19,9 @@ Authentication is whatever the host project configures. Both session and bearer-
 | `IsVerified` | The account completed email verification (`user.is_verified`). |
 | `RequiresStepUp` | The caller re-entered their password within `STEP_UP_WINDOW_SECONDS` (default 300). |
 
-`sensitive` throttle scope: 5 requests per minute.
+`sensitive` throttle scope: 5 requests per minute, shared by every endpoint that declares it. Exceeding it answers `429`.
+
+An endpoint that reads a body answers `400` when the body is not a JSON object, or when a text field holds a list or an object. A number is read as its text.
 
 ---
 
@@ -31,7 +33,7 @@ Creates an account and issues a verification code.
 
 | Field | Type | Required |
 | :--- | :--- | :--- |
-| `email` | string | yes — unique, becomes the login identifier |
+| `email` | string | yes — unique, stored in lowercase, becomes the login identifier |
 | `username` | string | yes — unique |
 | `password` | string | yes — validated against the host's `AUTH_PASSWORD_VALIDATORS` |
 | `password_confirm` | string | yes — must equal `password` |
@@ -40,7 +42,7 @@ Creates an account and issues a verification code.
 | Status | Body |
 | :--- | :--- |
 | `201` | `{"detail": "...", "user_id": "<uuid>", "email": "..."}` |
-| `400` | Field errors. `password_confirm` mismatch reports under that key. |
+| `400` | Field errors. `password_confirm` mismatch reports under that key. An email or username another account holds is refused, including soft-deleted accounts; an anonymised account releases both. |
 
 Creating a user also provisions its `UserProfile` and `UserSecret` atomically, via a `post_save` receiver. A failure there rolls the user creation back.
 
@@ -61,7 +63,7 @@ Consumes a verification code.
 | :--- | :--- |
 | `200` | Verified. `is_verified` becomes true and both code columns are cleared. |
 | `400` | Missing field, wrong code, or **expired** code — the response does not distinguish, deliberately. |
-| `404` | No such user. |
+| `404` | No such user. The email is matched in any letter case. |
 
 Codes expire after `VERIFICATION_OTP_TTL_MINUTES` (default 15). Comparison is constant-time. Success appends a `UserSecretAudit` row.
 
@@ -73,10 +75,13 @@ Reads or updates the caller's own core record.
 
 Readable: `id`, `email`, `username`, `is_verified`, `profile`, `failed_login_attempts`, `date_joined`. Of those, `id`, `is_verified`, `failed_login_attempts` and `date_joined` are read-only.
 
+Changing `email` requires a step-up grant. It resets `is_verified` to false and issues a verification code for the new address through `verification_code_issued`. Changing only the letter case is not a change.
+
 | Status | Body |
 | :--- | :--- |
 | `200` | The serialized user. |
-| `400` | Validation errors on `PATCH`. |
+| `400` | Validation errors on `PATCH`, including an email or username another account holds. |
+| `403` | A different `email` without a valid step-up. |
 
 ## `PATCH me/profile/`
 
@@ -121,27 +126,27 @@ At least one field is required. **Every field is write-only**: a stored value ca
 | Status | Meaning |
 | :--- | :--- |
 | `200` | `{"detail": "Sensitive data stored, encrypted at rest."}` |
-| `400` | No known field supplied. |
+| `400` | No known field supplied, or a `dni` another account already stored. |
 | `403` | Not verified, or no valid step-up. |
 
 ## `POST me/2fa/setup/`
 
 Begins TOTP enrolment.
 
-**Auth**: `IsAuthenticated`
+**Auth**: `IsAuthenticated` · **Throttle**: `sensitive`
 
 | Status | Body |
 | :--- | :--- |
 | `200` | `{"detail": "...", "otp_uri": "otpauth://...", "secret": "...", "recovery_codes": [8 strings]}` |
 | `400` | Two-factor is already active — deactivate before reconfiguring. |
 
-The recovery codes are returned **once**. They are stored encrypted and never retrievable again.
+The recovery codes are returned **once**. They are stored encrypted, and no endpoint returns them again. `VerificationService.consume_recovery_code(user, code)` redeems each one once ([ADR-0006](../decisions/ADR-0006-encrypted-two-factor-material.md)).
 
 ## `POST me/2fa/activate/`
 
 Confirms enrolment with a live token.
 
-**Auth**: `IsAuthenticated`
+**Auth**: `IsAuthenticated` · **Throttle**: `sensitive`
 
 | Field | Type |
 | :--- | :--- |
@@ -152,7 +157,7 @@ Confirms enrolment with a live token.
 | `200` | `two_factor_enabled` becomes true. |
 | `400` | Missing, invalid, expired, or **already used** token. |
 
-Accepts a ±1 time-step drift. A token accepted once is refused for 60 seconds afterwards, which requires a cache shared across workers — see *Host requirements*.
+Accepts a ±1 time-step drift. A token is accepted once and refused for the rest of its 90-second life, which requires a cache shared across workers — see *Host requirements*.
 
 ## `POST me/anonymize/`
 
@@ -166,10 +171,15 @@ Irreversibly anonymises the account.
 
 | Status | Meaning |
 | :--- | :--- |
-| `200` | Identity rewritten, every encrypted column nulled, profile metadata cleared, row soft-deleted. |
+| `200` | Identity rewritten, every encrypted column nulled, profile metadata, last IP and suspension reason cleared, avatar file deleted, row soft-deleted. |
+| `400` | `confirmation` is a list or an object. |
 | `403` | Confirmation string did not match, or no valid step-up. |
 
 **This cannot be undone.** `restore()` explicitly refuses anonymised rows.
+
+Postal addresses are deleted unless another row references them, in this app or in the host. `UserSecretAudit` rows keep their source IP, as the security trail of sensitive writes: a host with a stricter retention policy has to purge them itself.
+
+Accounts anonymised before Sprint #005 can still hold an IP, a suspension reason and postal addresses. `User.audit_objects.filter(is_anonymized=True).anonymize()` clears them, and is safe to repeat. The avatar files of those accounts stay in storage, because the row no longer names them.
 
 ---
 
@@ -206,6 +216,33 @@ not fail that way because a host has not read a table.
 
 Both of the last two are checked at startup — `manage.py check` reports `users.W001` and `users.W002` — because neither raises an exception on its own.
 
+### Two-factor authentication at login
+
+This app enrols a second factor and verifies it. **It does not ask for it at login**, because the host owns the login endpoint. Until the host adds that step, `two_factor_enabled` protects nothing. A login that honours it calls, after checking the password:
+
+| Call | Accepts |
+| :--- | :--- |
+| `VerificationService.verify_2fa(user, token)` | The six-digit token of the authenticator |
+| `VerificationService.consume_recovery_code(user, code)` | One of the eight recovery codes, once |
+
+Neither method limits attempts. The login endpoint needs its own throttle.
+
+### Suspending an account
+
+Saving a user with `is_suspended` set also clears `is_active`, which Django and simplejwt already enforce ([ADR-0007](../decisions/ADR-0007-suspension-through-is-active.md)). `user.reinstate()` reverses it. `QuerySet.update()` does not call `save()`, so a bulk suspension has to set both fields.
+
+### Upgrading from 2.x
+
+| Migration | Effect |
+| :--- | :--- |
+| `0010` | Encrypts the stored TOTP secrets. `MASTER_KEY` has to be configured when it runs. |
+| `0011` | Deactivates the accounts already marked as suspended. |
+| `0012` | Lowercases the stored emails. It stops without changing any when two accounts differ only in letter case, and names both primary keys of each pair. |
+
+After `0012`, an account that was stored with capitals logs in with its address in lowercase. Tell those users before upgrading: on a database that compares text exactly, such as PostgreSQL or SQLite, the old spelling is refused and counts as a failed attempt. A host that prefers to accept any spelling has to lowercase the submitted address before authentication and before `django-axes` records it. Lowercasing it only in the user lookup lets an attacker spread attempts over several spellings and avoid the lockout.
+
+Recovery codes issued by 2.x were never stored and cannot be redeemed. Those users have to enrol again.
+
 ### Logging
 
 The app writes to loggers named after its modules (`users.views`, `users.services`, and so on) and configures nothing. Under Django's defaults those records reach no handler, so a host that registers neither a `users` logger nor a root handler discards all of the following:
@@ -213,6 +250,7 @@ The app writes to loggers named after its modules (`users.views`, `users.service
 | Record | Level | Meaning |
 | :--- | :--- | :--- |
 | Decryption failed — possible `MASTER_KEY` mismatch | `critical` | Stored personal data has become unreadable. The single most important alarm this app raises. |
+| Invalid recovery code | `warning` | Guessing against the second factor. |
 | TOTP replay attempt | `warning` | A one-time code was presented twice — an active attack indicator. |
 | Failed step-up re-authentication | `warning` | Password guessing against an authenticated session. |
 | Irreversible anonymisation started | `warning` | The audit trail for an action that cannot be undone. |

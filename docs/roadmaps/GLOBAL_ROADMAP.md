@@ -1,7 +1,7 @@
 # 🗺️ Global Roadmap: Django-Users-App
-**Last Audit Sprint**: #004
-**Last Audit Date**: 2026-08-02
-**Last Audit Commit SHA**: 81e62a7
+**Last Audit Sprint**: #005
+**Last Audit Date**: 2026-12-29
+**Last Audit Commit SHA**: cb19a27
 
 ---
 
@@ -69,23 +69,46 @@ Backlog derived from the Sprint #000 reverse-engineering audit and extended by f
 | F-016 | `JWTAuthentication` documented as a host requirement — bearer clients got `403` without it |
 | — | `AXES_USERNAME_FORM_FIELD` pinned, `users.W002` added; app extracted; repository renamed |
 
+### Sprint #005 — two-factor material, suspension and account identity
+
+| # | Item | ADR |
+| :--- | :--- | :--- |
+| — | Recovery codes stored, and the TOTP secret encrypted; `consume_recovery_code` spends a code once | ADR-0006 |
+| — | A suspension deactivates the account | ADR-0007 |
+| — | Anonymisation clears the IP, addresses, suspension reason and avatar file, and can be repeated | — |
+| — | Email changes need step-up and a new verification; stored emails are lowercase | — |
+| — | Duplicate identities and malformed bodies answer `400` instead of `500` | — |
+| — | Dependency floors raised above the published advisories | — |
+| P2-7 | Endpoint tests with real assertions; 61 → 131 tests | — |
+| P2-8 | `ruff format` applied to the whole repository. The CI gate is item P2-11 | — |
+
 **No blocking items remain open.**
 
-## P1 — Structural debt (Sprint #005)
+## P1 — Structural debt
 
 | # | Item | Module |
 | :--- | :--- | :--- |
 | P1-8 | Author the retroactive ADRs still listed in the Blueprint §7 (encryption strategy, GDPR anonymization, email-as-username). | `users` |
 | P1-9 | Verification-code resend endpoint with its own rate limiting. Expiry now exists, so an expired code currently needs administrator re-issue. | `users` |
-| P1-11 | **No key rotation path.** (raised by AUDIT_004) `get_fernet()` builds a plain `Fernet(MASTER_KEY)` and `generate_blind_index()` reads a single `ENCRYPTION_PEPPER`, so changing either makes every stored secret undecryptable and every blind index unsearchable, with no supported migration. `MultiFernet` accepts a key list and decrypts under any of them while encrypting under the first, which is the mechanism a rotation would need. Verified by reading `users/encryption.py`; documented as a warning in the contract meanwhile. | `users` |
 
 ## P2 — Hygiene
 
 | # | Item | Module |
 | :--- | :--- | :--- |
+| P2-11 | Enable `ruff format --check` in CI. The workflow belongs to `Django-Pro-Template`, so the change lands there. | CI |
+| P2-12 | `UserSecretSerializer._client_ip` trusts `X-Forwarded-For`, so a client can forge the IP in the audit trail. An invalid value could also fail on PostgreSQL. Found by reading, not reproduced. | `users` |
+| P2-13 | Responses lack the traceability metadata that `django_backend_standard.md` §3 asks for. | `users` |
+| P2-14 | `verify/` answers `404` for an unknown email, which reveals the registered ones. Documented in the contract. | `users` |
+| P2-15 | Two-factor authentication cannot be disabled through the API. | `users` |
+| P2-16 | Migration `0012` lists only some pairs when three accounts share an address, and does not say that a named account can be soft-deleted (Q3-1, Q3-3). The contract's lockout warning omits its condition (Q3-2). | `users` |
+| P2-17 | The suite does not cover concurrent use of one code or token, nor a PostgreSQL or MySQL server. | `users` |
 | P2-5 | Add `.npmrc` with `ignore-scripts=true` and `minimum-release-age=1440` before any JS/TS surface lands (RA-10). | root |
-| P2-7 | Unify the test suite on the pytest idiom, replace `assertTrue(True)` with real assertions, resolve the hardcoded `/2fa/activate/` URL. | `users` |
-| P2-8 | Apply `ruff format` repo-wide as a standalone mechanical commit, then enable `ruff format --check` as a CI gate. | all |
+
+### Discarded by the owner in Sprint #005
+
+| # | Item | Why |
+| :--- | :--- | :--- |
+| P1-11 | Key rotation path for `MASTER_KEY` and `ENCRYPTION_PEPPER`. | This repository is a template. The contract keeps the warning for hosts. |
 
 ### Closed by the Sprint #004 restructuring
 

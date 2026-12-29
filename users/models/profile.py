@@ -31,9 +31,7 @@ class UserProfile(models.Model):
 
     # Preferences
     timezone = models.CharField(_("Time zone"), max_length=100, default="UTC")
-    preferred_currency = models.CharField(
-        _("Preferred currency"), max_length=10, default="USD"
-    )
+    preferred_currency = models.CharField(_("Preferred currency"), max_length=10, default="USD")
     language_code = models.CharField(_("Language"), max_length=10, default="en-us")
     avatar = models.ImageField(_("Avatar"), upload_to="avatars/", blank=True, null=True)
     bio = models.TextField(_("Biography"), blank=True, null=True)
@@ -42,24 +40,14 @@ class UserProfile(models.Model):
     )
 
     # Legal consent
-    accepted_terms_at = models.DateTimeField(
-        _("Terms accepted at"), blank=True, null=True
-    )
+    accepted_terms_at = models.DateTimeField(_("Terms accepted at"), blank=True, null=True)
     accepted_privacy_policy_at = models.DateTimeField(
         _("Privacy policy accepted at"), blank=True, null=True
     )
-    marketing_consent = models.BooleanField(
-        _("Marketing consent"), default=False
-    )
-    registration_data = models.JSONField(
-        _("Registration metadata"), default=dict, blank=True
-    )
-    last_activity_at = models.DateTimeField(
-        _("Last activity at"), blank=True, null=True
-    )
-    deleted_at = models.DateTimeField(
-        _("Deleted at"), blank=True, null=True, default=None
-    )
+    marketing_consent = models.BooleanField(_("Marketing consent"), default=False)
+    registration_data = models.JSONField(_("Registration metadata"), default=dict, blank=True)
+    last_activity_at = models.DateTimeField(_("Last activity at"), blank=True, null=True)
+    deleted_at = models.DateTimeField(_("Deleted at"), blank=True, null=True, default=None)
 
     class Meta:
         app_label = "users"

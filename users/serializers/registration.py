@@ -5,11 +5,13 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 
+from .identity import UniqueIdentityMixin
+
 User = get_user_model()
 logger = logging.getLogger(__name__)
 
 
-class UserRegistrationSerializer(serializers.ModelSerializer):
+class UserRegistrationSerializer(UniqueIdentityMixin, serializers.ModelSerializer):
     """Serializer purely focused on user creation with strict validation."""
 
     password = serializers.CharField(
@@ -32,9 +34,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
         """Ensures password confirmation matches."""
         if data["password"] != data["password_confirm"]:
-            raise serializers.ValidationError(
-                {"password_confirm": "The passwords do not match."}
-            )
+            raise serializers.ValidationError({"password_confirm": "The passwords do not match."})
         return data
 
     def create(self, validated_data: dict[str, Any]) -> Any:
@@ -57,9 +57,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             email=validated_data["email"],
             username=validated_data["username"],
             password=validated_data["password"],
-            registration_metadata={
-                "language_code": validated_data.get("language_code", "en-us")
-            },
+            registration_metadata={"language_code": validated_data.get("language_code", "en-us")},
         )
 
         logger.info("Registered new user via API: %s", user.pk)

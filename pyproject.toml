@@ -5,16 +5,5 @@ testpaths = ["users"]
 python_files = ["test_*.py", "tests.py", "*_test.py"]
 addopts = "--strict-markers"
 
-[tool.mypy]
-python_version = "3.13"
-strict = true
-ignore_missing_imports = true
-exclude = ["venv", "migrations"]
-plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
-mypy_path = "."
-
-[tool.django-stubs]
-django_settings_module = "config.settings"
-
 # ruff is configured exclusively in ruff.toml, which takes precedence over this
 # file. A duplicate [tool.ruff] block here would be silently ignored.
