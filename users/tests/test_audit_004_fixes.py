@@ -120,6 +120,7 @@ def test_f001_a_host_with_no_receiver_is_warned() -> None:
 
 
 @override_settings(AXES_USERNAME_FORM_FIELD="email")
+@pytest.mark.django_db
 def test_f002_axes_misconfiguration_is_warned() -> None:
     """Lockout degrading to per-IP raises nothing, so it needs a check too."""
     ids = {message.id for message in run_checks()}
