@@ -111,8 +111,8 @@ def check_axes_lockout_scope_is_chosen(app_configs: Any, **kwargs: Any) -> list[
         **kwargs: Additional arguments passed by Django's check framework.
 
     Returns:
-        list[CheckMessage]: A single `users.W003` when axes is active and its
-            default applies, an empty list otherwise.
+        list[CheckMessage]: A single `users.W003` when axes is active and the
+            settings module does not name the setting, an empty list otherwise.
     """
     if (
         not _axes_is_active()

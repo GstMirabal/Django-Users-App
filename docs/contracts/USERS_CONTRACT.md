@@ -193,18 +193,44 @@ The app is not self-contained. A host project must provide:
 | `MASTER_KEY`, `ENCRYPTION_PEPPER` | Fernet encryption and blind indexing of every stored secret. |
 | **A cache shared across workers** | TOTP anti-replay and step-up grants. On a per-process backend both silently fail under more than one worker — the request lands on a worker that never saw the earlier state. |
 | `users.urls` included | Nothing is routed otherwise. |
+| `axes.backends.AxesStandaloneBackend` first in `AUTHENTICATION_BACKENDS` | Without it, `django-axes` records the failed logins and never refuses one. `manage.py check` reports `axes.W003`. |
+| `axes.middleware.AxesMiddleware` last in `MIDDLEWARE` | Without it, a locked login form shows its normal error page instead of answering `429`. `manage.py check` reports `axes.W002`. |
 | `AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]` | The default of `django-axes` is `["ip_address"]`: one user who fails too often locks out everyone behind the same IP. A host that wants that sets the value itself. |
 | `AXES_USERNAME_CALLABLE = "users.lockout.account_name"` | Django's login form (`/admin/login/`, `LoginView`) sends the address as `username`, and simplejwt sends it as `email`. Without this, the logins that `django-axes` can name depend on its version and on `AXES_USERNAME_FORM_FIELD`. The failures of the others are stored as `username=None`, so either no account is locked or all those behind one IP are. Each spelling of an address is also counted apart. No exception is raised. |
 | **A receiver for `verification_code_issued`** | The app issues verification codes and does not deliver them. Without a receiver, registration succeeds and the account can never be verified: the stored column is encrypted and never read back, so the signal carries the only readable copy. |
 | `REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"]` including `JWTAuthentication` | DRF's own default is session and basic authentication. A bearer token is simply not recognised without it, so every authenticated endpoint answers a token client `403` — including `me/reauth/`, which makes the step-up gated endpoints unreachable for exactly the clients ADR-0002 exists to serve. |
 
+These settings cover the table, except the cache and the receiver. The test suite runs a new project with exactly this block:
+
 ```python
+# settings.py, after the settings that `startproject` writes
+import os
+
+INSTALLED_APPS += [
+    "rest_framework",
+    "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",
+    "axes",
+    "users",
+]
+MIDDLEWARE += ["axes.middleware.AxesMiddleware"]  # has to be the last one
+AUTHENTICATION_BACKENDS = [
+    "axes.backends.AxesStandaloneBackend",  # has to be the first one
+    "django.contrib.auth.backends.ModelBackend",
+]
+AUTH_USER_MODEL = "users.User"
+
+MASTER_KEY = os.environ["MASTER_KEY"]
+ENCRYPTION_PEPPER = os.environ["ENCRYPTION_PEPPER"]
+
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "rest_framework.authentication.SessionAuthentication",
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
 }
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+AXES_USERNAME_CALLABLE = "users.lockout.account_name"
 ```
 
 The `sensitive` throttle rate is **not** on this list. The app supplies its own
@@ -215,7 +241,7 @@ from registration, verification and re-authentication: DRF's `ScopedRateThrottle
 raises `ImproperlyConfigured` for an unknown scope, and a reusable app should
 not fail that way because a host has not read a table.
 
-The receiver and the two axes settings are checked at startup, because none of them raises an exception on its own. `manage.py check` reports `users.W001` for the receiver, `users.W002` for `AXES_USERNAME_CALLABLE` and `users.W003` for `AXES_LOCKOUT_PARAMETERS`.
+The receiver, `AXES_USERNAME_CALLABLE` and `AXES_LOCKOUT_PARAMETERS` are checked at startup, because none of them raises an exception on its own. `manage.py check` reports `users.W001` for the receiver, `users.W002` for `AXES_USERNAME_CALLABLE` and `users.W003` for `AXES_LOCKOUT_PARAMETERS`.
 
 ### Two-factor authentication at login
 
@@ -242,7 +268,7 @@ Saving a user with `is_suspended` set also clears `is_active`, which Django and 
 
 After `0012`, an account that was stored with capitals logs in with its address in lowercase. Tell those users before upgrading: on a database that compares text exactly, such as PostgreSQL or SQLite, the old spelling is refused and counts as a failed attempt. A host that prefers to accept any spelling has to lowercase the submitted address before authentication, and needs `AXES_USERNAME_CALLABLE` as *Host requirements* says. Without it, each spelling that the host accepts has its own allowance of attempts.
 
-A host that had pinned `AXES_USERNAME_FORM_FIELD` can leave it, and adds the two axes settings of *Host requirements*. `users.W002` and `users.W003` are reported until it does.
+A host that had pinned `AXES_USERNAME_FORM_FIELD` can leave it, and adds the other axes settings of *Host requirements*. `users.W002` and `users.W003` are reported until it does.
 
 Recovery codes issued by 2.x were never stored and cannot be redeemed. Those users have to enrol again.
 

@@ -119,16 +119,34 @@ driver, web server and static-file handling stay your project's choice.
 ### 2. Declare it
 
 ```python
-INSTALLED_APPS = [
-    # ...
+# settings.py, after the settings that `startproject` writes
+import os
+
+INSTALLED_APPS += [
     "rest_framework",
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
     "axes",
     "users",
 ]
-
+MIDDLEWARE += ["axes.middleware.AxesMiddleware"]  # has to be the last one
+AUTHENTICATION_BACKENDS = [
+    "axes.backends.AxesStandaloneBackend",  # has to be the first one
+    "django.contrib.auth.backends.ModelBackend",
+]
 AUTH_USER_MODEL = "users.User"
+
+MASTER_KEY = os.environ["MASTER_KEY"]
+ENCRYPTION_PEPPER = os.environ["ENCRYPTION_PEPPER"]
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": (
+        "rest_framework.authentication.SessionAuthentication",
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ),
+}
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+AXES_USERNAME_CALLABLE = "users.lockout.account_name"
 ```
 
 ```python
@@ -140,18 +158,17 @@ urlpatterns = [
 
 ### 3. Provide what it needs
 
-Seven requirements, listed in full under *Host requirements* in the
-[contract](docs/contracts/USERS_CONTRACT.md):
+The block above needs three things that only your project has:
 
-| Setting | Why |
+| What | Why |
 | :--- | :--- |
-| `MASTER_KEY` | Fernet key encrypting all personal data. |
-| `ENCRYPTION_PEPPER` | Keys the blind indexes that keep encrypted fields searchable. |
+| `MASTER_KEY` and `ENCRYPTION_PEPPER` in the environment | They encrypt all personal data and keep the encrypted fields searchable. |
 | A cache **shared across workers** | TOTP anti-replay and step-up grants. On a per-process backend both fail silently under more than one worker. |
-| `AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]` | By default `django-axes` locks by IP alone, so one user can lock out everyone behind the same one. |
-| `AXES_USERNAME_CALLABLE = "users.lockout.account_name"` | Tells `django-axes` which account each login names. Without it, some failures are stored against nobody. |
-| `JWTAuthentication` in `REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"]` | Without it, every endpoint that needs a login refuses a bearer token. |
 | A receiver for `verification_code_issued` | The app issues verification codes and does not send them. Without a receiver, an account can never be verified. |
+
+The reason for each setting is under *Host requirements* in the
+[contract](docs/contracts/USERS_CONTRACT.md). `manage.py check` reports a missing
+receiver and incomplete lockout settings.
 
 The contract also lists the commands that generate the two keys, and what
 rotating them costs.

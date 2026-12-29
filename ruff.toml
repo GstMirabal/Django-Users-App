@@ -44,6 +44,8 @@ ignore = [
 # literal by necessity: there is nothing to leak in a value that exists
 # only inside the suite.
 "users/tests/*.py" = ["S101", "S105", "S106"]
+# It also starts a subprocess, whose arguments are all written in the file.
+"tests_harness/test_*.py" = ["S101", "S603"]
 
 [format]
 quote-style = "double"

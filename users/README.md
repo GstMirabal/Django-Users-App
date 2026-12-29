@@ -20,20 +20,40 @@ copy, the full documentation lives at
 | `permissions.py` | `IsVerified` and `RequiresStepUp` |
 | `defaults.py` | Settings this app reads, and the fallbacks it applies |
 | `events.py` | Signals the app emits for a host to act on |
+| `lockout.py` | Tells `django-axes` which account a login names |
 | `checks.py` | Startup checks for host configuration the app cannot supply |
 
 ## Installing it
 
 ```python
-INSTALLED_APPS = [
-    ...,
+# settings.py, after the settings that `startproject` writes
+import os
+
+INSTALLED_APPS += [
     "rest_framework",
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
     "axes",
     "users",
 ]
+MIDDLEWARE += ["axes.middleware.AxesMiddleware"]  # has to be the last one
+AUTHENTICATION_BACKENDS = [
+    "axes.backends.AxesStandaloneBackend",  # has to be the first one
+    "django.contrib.auth.backends.ModelBackend",
+]
 AUTH_USER_MODEL = "users.User"
+
+MASTER_KEY = os.environ["MASTER_KEY"]
+ENCRYPTION_PEPPER = os.environ["ENCRYPTION_PEPPER"]
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": (
+        "rest_framework.authentication.SessionAuthentication",
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ),
+}
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+AXES_USERNAME_CALLABLE = "users.lockout.account_name"
 ```
 
 ```python
@@ -45,17 +65,10 @@ urlpatterns = [path("api/v1/users/", include("users.urls"))]
 > app goes into a **new** project. It cannot be added to one that already has
 > auth data.
 
-Seven things must come from the host: `MASTER_KEY`, `ENCRYPTION_PEPPER`, a cache
-shared across workers, `JWTAuthentication` among the DRF authentication classes,
-`AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]`,
-`AXES_USERNAME_CALLABLE = "users.lockout.account_name"`, and a receiver for
-`verification_code_issued`. The last three report as `users.W003`, `users.W002`
-and `users.W001` under `manage.py check`, because none raises on its own.
-Missing either axes setting costs you per-account lockout, and missing the
-receiver costs you account verification, in silence.
-
-Each is explained, with the reason it cannot be defaulted, in
-[`USERS_CONTRACT.md`](../docs/contracts/USERS_CONTRACT.md).
+The project also has to supply a cache shared across workers and a receiver for
+`verification_code_issued`. Each requirement is explained, with the reason it
+cannot be defaulted, in [`USERS_CONTRACT.md`](../docs/contracts/USERS_CONTRACT.md).
+`manage.py check` reports a missing receiver and incomplete lockout settings.
 
 ## What the vault stores
 
