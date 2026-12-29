@@ -180,7 +180,7 @@ def test_anonymisation_clears_the_whole_vault() -> None:
     secrets.set_sensitive_data("dni", "12345678Z")
     secrets.set_sensitive_data("phone_number", "+34600111222")
     secrets.set_sensitive_data("date_of_birth", "1990-01-01")
-    secrets.otp_secret_key = "JBSWY3DPEHPK3PXP"
+    secrets.set_sensitive_data("otp_secret", "JBSWY3DPEHPK3PXP")
     secrets.save()
     VerificationService.initialize_verification_flow(user)
 
@@ -194,7 +194,7 @@ def test_anonymisation_clears_the_whole_vault() -> None:
         "phone_number_index",
         "date_of_birth_encrypted",
         "verification_otp_encrypted",
-        "otp_secret_key",
-        "otp_recovery_codes",
+        "otp_secret_encrypted",
+        "otp_recovery_codes_encrypted",
     ):
         assert getattr(secrets, column) is None, f"{column} survived anonymisation"

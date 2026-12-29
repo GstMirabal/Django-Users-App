@@ -53,7 +53,7 @@ class UserSecretInline(admin.StackedInline):
     @admin.display(boolean=True, description=_("Two-factor configured"))
     def has_two_factor(self, obj: UserSecret) -> bool:
         """Reports whether a TOTP secret is present."""
-        return bool(obj.otp_secret_key)
+        return bool(obj.otp_secret_encrypted)
 
 
 @admin.register(User)

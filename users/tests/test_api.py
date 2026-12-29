@@ -115,7 +115,7 @@ class TestUserAPI:
             is_verified=True,
         )
         secret = pyotp.random_base32()
-        user.secrets.otp_secret_key = secret
+        user.secrets.set_sensitive_data("otp_secret", secret)
         user.secrets.save()
 
         totp = pyotp.TOTP(secret)

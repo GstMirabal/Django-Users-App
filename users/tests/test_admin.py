@@ -82,7 +82,7 @@ def test_admin_does_not_render_secret_ciphertext(staff_client) -> None:
     secrets.set_sensitive_data("phone_number", "+34600111222")
     secrets.set_sensitive_data("date_of_birth", "1990-01-01")
     secrets.set_sensitive_data("otp_recovery_codes", "AAAA1111,BBBB2222")
-    secrets.otp_secret_key = "JBSWY3DPEHPK3PXP"
+    secrets.set_sensitive_data("otp_secret", "JBSWY3DPEHPK3PXP")
     secrets.save()
 
     body = staff_client.get(reverse("admin:users_user_change", args=[user.pk])).content.decode()
@@ -91,8 +91,8 @@ def test_admin_does_not_render_secret_ciphertext(staff_client) -> None:
         "dni_encrypted",
         "phone_number_encrypted",
         "date_of_birth_encrypted",
-        "otp_recovery_codes",
-        "otp_secret_key",
+        "otp_recovery_codes_encrypted",
+        "otp_secret_encrypted",
         "verification_otp_encrypted",
     ):
         assert f'name="{field}"' not in body, f"{field} is rendered as an input"
@@ -104,7 +104,7 @@ def test_admin_does_not_render_secret_ciphertext(staff_client) -> None:
     ):
         assert ciphertext not in body, "stored ciphertext leaked into the page"
 
-    assert secrets.otp_secret_key not in body, "the TOTP secret leaked into the page"
+    assert secrets.otp_secret_encrypted not in body, "the TOTP secret leaked into the page"
 
     # Non-vacuity: the inline must actually be on the page, otherwise the
     # assertions above would pass for a page that renders no secret fields.

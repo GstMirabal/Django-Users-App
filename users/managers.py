@@ -119,8 +119,8 @@ class SoftDeleteQuerySet(models.QuerySet):
                     secrets.phone_number_index = None
                     secrets.verification_otp_encrypted = None
                     secrets.verification_otp_expires_at = None
-                    secrets.otp_secret_key = None
-                    secrets.otp_recovery_codes = None
+                    secrets.otp_secret_encrypted = None
+                    secrets.otp_recovery_codes_encrypted = None
                     secrets.save()
 
                 user.save()

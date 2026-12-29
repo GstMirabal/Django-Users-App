@@ -159,7 +159,7 @@ class VerificationService:
             "".join(secrets_module.choice(alphabet) for _ in range(8)) for _ in range(8)
         ]
 
-        user.secrets.otp_secret_key = secret
+        user.secrets.set_sensitive_data("otp_secret", secret)
         # Store as encrypted CSV
         user.secrets.set_sensitive_data("otp_recovery_codes", ",".join(recovery_list))
         user.secrets.save()
@@ -175,7 +175,8 @@ class VerificationService:
         """
         Validates a TOTP token with Drift Protection and Anti-Replay.
         """
-        if not user.secrets.otp_secret_key:
+        secret = user.secrets.get_sensitive_data("otp_secret")
+        if not secret:
             return False
 
         from django.core.cache import cache
@@ -186,7 +187,7 @@ class VerificationService:
             logger.warning("TOTP replay attempt for user %s", user.id)
             return False
 
-        totp = pyotp.TOTP(user.secrets.otp_secret_key)
+        totp = pyotp.TOTP(secret)
         is_valid = totp.verify(token, valid_window=1)
 
         if is_valid:
