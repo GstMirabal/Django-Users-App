@@ -156,16 +156,29 @@ class UserViewSet(GenericViewSet):
 
     @action(detail=False, methods=["get", "patch"], url_path="me")
     def me(self, request: Request) -> Response:
-        """Fetch or update the current authenticated user's core info."""
+        """Fetches or updates the caller's account.
+
+        The email is the login identifier, so changing it requires a step-up
+        grant and leaves the account unverified until the code issued for the
+        new address is confirmed.
+        """
         user = request.user
 
-        if request.method == "PATCH":
-            serializer = self.get_serializer(user, data=request.data, partial=True)
-            serializer.is_valid(raise_exception=True)
+        if request.method != "PATCH":
+            return Response(self.get_serializer(user).data, status=status.HTTP_200_OK)
+
+        serializer = self.get_serializer(user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        if serializer.validated_data.get("email", user.email) == user.email:
             serializer.save()
             return Response(serializer.data, status=status.HTTP_200_OK)
 
-        serializer = self.get_serializer(user)
+        if not step_up.is_granted(request, user):
+            raise PermissionDenied(RequiresStepUp.message)
+        with transaction.atomic():
+            serializer.save(is_verified=False)
+            VerificationService.initialize_verification_flow(user)
+        logger.info("Email changed for user %s; verification is pending", user.pk)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=["patch"], url_path="me/profile")
