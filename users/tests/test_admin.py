@@ -7,7 +7,10 @@ inline surfaces here as a 500 on the user change page.
 
 import pytest
 from django.contrib import admin
+from django.test import RequestFactory
 from django.urls import reverse
+
+from users.models import User
 
 from .factories import StaffUserFactory, UserFactory
 
@@ -111,3 +114,18 @@ def test_admin_does_not_render_secret_ciphertext(staff_client) -> None:
     assert "has_identity_data" in body, (
         "the secret inline did not render; the assertions above would then pass vacuously"
     )
+
+
+@pytest.mark.django_db
+def test_admin_stores_the_email_in_lowercase() -> None:
+    """The change form bypassed the manager, which is what lowercases it."""
+    user = UserFactory()
+    request = RequestFactory().get("/")
+    request.user = StaffUserFactory()
+    form_class = admin.site._registry[User].get_form(request, user)
+    data = {**form_class(instance=user).initial, "email": "Mixed@Example.test"}
+
+    form = form_class(data={key: value for key, value in data.items() if value}, instance=user)
+
+    assert form.is_valid(), form.errors
+    assert form.save().email == "mixed@example.test"

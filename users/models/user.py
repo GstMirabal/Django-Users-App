@@ -104,6 +104,15 @@ class User(AbstractUser):
     def __str__(self) -> str:
         return self.email
 
+    def clean(self) -> None:
+        """Lowercases the email, so a form stores it as the manager does.
+
+        Lookups compare the lowercase address. An account saved from the admin
+        site with capitals in it could not be found by the API.
+        """
+        super().clean()
+        self.email = self.email.lower()
+
     def save(self, **kwargs: Any) -> None:
         """Saves the account, deactivating it first when it is suspended.
 
