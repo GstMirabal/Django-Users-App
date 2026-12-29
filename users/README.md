@@ -28,6 +28,7 @@ copy, the full documentation lives at
 ```python
 # settings.py, after the settings that `startproject` writes
 import os
+from datetime import timedelta
 
 INSTALLED_APPS += [
     "rest_framework",
@@ -52,12 +53,28 @@ REST_FRAMEWORK = {
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
 }
+SIMPLE_JWT = {
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+}
+AXES_FAILURE_LIMIT = 5
+AXES_COOLOFF_TIME = timedelta(hours=1)
 AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
 AXES_USERNAME_CALLABLE = "users.lockout.account_name"
 ```
 
 ```python
-urlpatterns = [path("api/v1/users/", include("users.urls"))]
+# urls.py, instead of what `startproject` writes
+from django.contrib import admin
+from django.urls import include, path
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("api/v1/users/", include("users.urls")),
+    path("api/v1/token/", TokenObtainPairView.as_view()),
+    path("api/v1/token/refresh/", TokenRefreshView.as_view()),
+]
 ```
 
 > [!IMPORTANT]
@@ -67,7 +84,7 @@ urlpatterns = [path("api/v1/users/", include("users.urls"))]
 
 The project also has to supply a cache shared across workers and a receiver for
 `verification_code_issued`. Each requirement is explained, with the reason it
-cannot be defaulted, in [`USERS_CONTRACT.md`](../docs/contracts/USERS_CONTRACT.md).
+cannot be defaulted, in [`USERS_CONTRACT.md`](https://github.com/GstMirabal/Django-Users-App/blob/main/docs/contracts/USERS_CONTRACT.md).
 `manage.py check` reports a missing receiver and incomplete lockout settings.
 
 ## What the vault stores

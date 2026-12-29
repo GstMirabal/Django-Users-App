@@ -196,15 +196,19 @@ The app is not self-contained. A host project must provide:
 | `axes.backends.AxesStandaloneBackend` first in `AUTHENTICATION_BACKENDS` | Without it, `django-axes` records the failed logins and never refuses one. `manage.py check` reports `axes.W003`. |
 | `axes.middleware.AxesMiddleware` last in `MIDDLEWARE` | Without it, a locked login form shows its normal error page instead of answering `429`. `manage.py check` reports `axes.W002`. |
 | `AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]` | The default of `django-axes` is `["ip_address"]`: one user who fails too often locks out everyone behind the same IP. A host that wants that sets the value itself. |
+| `AXES_COOLOFF_TIME` | The default of `django-axes` is `None`: a lockout never expires. A successful token login does not clear the count either, so a few mistakes made months apart would lock an account until an administrator runs `axes_reset`. |
+| `AXES_FAILURE_LIMIT` | The default is 3. The value of the block is a suggestion. |
 | `AXES_USERNAME_CALLABLE = "users.lockout.account_name"` | Django's login form (`/admin/login/`, `LoginView`) sends the address as `username`, and simplejwt sends it as `email`. Without this, the logins that `django-axes` can name depend on its version and on `AXES_USERNAME_FORM_FIELD`. The failures of the others are stored as `username=None`, so either no account is locked or all those behind one IP are. Each spelling of an address is also counted apart. No exception is raised. |
 | **A receiver for `verification_code_issued`** | The app issues verification codes and does not deliver them. Without a receiver, registration succeeds and the account can never be verified: the stored column is encrypted and never read back, so the signal carries the only readable copy. |
 | `REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"]` including `JWTAuthentication` | DRF's own default is session and basic authentication. A bearer token is simply not recognised without it, so every authenticated endpoint answers a token client `403` — including `me/reauth/`, which makes the step-up gated endpoints unreachable for exactly the clients ADR-0002 exists to serve. |
+| `ROTATE_REFRESH_TOKENS` and `BLACKLIST_AFTER_ROTATION` in `SIMPLE_JWT` | Both are off in simplejwt. Without them, a refresh token stays valid until it expires, also after it has been used. |
 
-These settings cover the table, except the cache and the receiver. The test suite runs a new project with exactly this block:
+These two blocks cover the table, except the cache and the receiver. The test suite runs a new project with exactly these blocks and the receiver of *Delivering the verification code*:
 
 ```python
 # settings.py, after the settings that `startproject` writes
 import os
+from datetime import timedelta
 
 INSTALLED_APPS += [
     "rest_framework",
@@ -229,8 +233,28 @@ REST_FRAMEWORK = {
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
 }
+SIMPLE_JWT = {
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+}
+AXES_FAILURE_LIMIT = 5
+AXES_COOLOFF_TIME = timedelta(hours=1)
 AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
 AXES_USERNAME_CALLABLE = "users.lockout.account_name"
+```
+
+```python
+# urls.py, instead of what `startproject` writes
+from django.contrib import admin
+from django.urls import include, path
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("api/v1/users/", include("users.urls")),
+    path("api/v1/token/", TokenObtainPairView.as_view()),
+    path("api/v1/token/refresh/", TokenRefreshView.as_view()),
+]
 ```
 
 The `sensitive` throttle rate is **not** on this list. The app supplies its own
@@ -298,7 +322,12 @@ This is not enforced by a system check. A host may route these through the root 
 
 ### Delivering the verification code
 
+Put the receiver in an app of the project, called `accounts` in this example, and
+import it when the app loads. A receiver in a file that nothing imports is never
+connected.
+
 ```python
+# accounts/receivers.py
 from django.core.mail import send_mail
 from django.dispatch import receiver
 
@@ -314,6 +343,20 @@ def deliver_verification_code(sender, user, code, expires_at, **kwargs):
         recipient_list=[user.email],
     )
 ```
+
+```python
+# accounts/apps.py
+from django.apps import AppConfig
+
+
+class AccountsConfig(AppConfig):
+    name = "accounts"
+
+    def ready(self):
+        from . import receivers  # noqa: F401
+```
+
+Add `"accounts"` to `INSTALLED_APPS`.
 
 Email is one option. The signal exists because this app cannot know whether a
 given project reaches its users by mail, SMS, push or a provider API, and
