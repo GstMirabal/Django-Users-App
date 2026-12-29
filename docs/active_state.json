@@ -2,8 +2,8 @@
   "project_name": "Django-Users-App",
   "governance": {
     "framework": ".agents",
-    "pinned_version": "v4.2.1",
-    "pinned_commit": "4029c6537c1fc74e67a169335cd1abf3eb9e1403",
+    "pinned_version": "v4.46.0",
+    "pinned_commit": "d8feaa6081322fb20638cf9d7de5722584a600dc",
     "onboarding_scenario": "C",
     "onboarding_sprint": "000"
   },
