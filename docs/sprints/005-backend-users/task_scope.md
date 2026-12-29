@@ -8,28 +8,28 @@ Model and Effort record the session that executes the units: Claude Opus 5.6 in 
 
 | # | File | Operation | Risk | Assignee | Model | Effort | Est. cost | Suspend after | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| W1 | `requirements.txt` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ⏳ |
-| W2 | `requirements-dev.txt` | modify | low | `implementer_agent` | opus | medium | 4613 | | ⏳ |
-| W3 | `ruff.toml` | modify | low | `implementer_agent` | opus | medium | 4613 | | ⏳ |
-| W4 | `users/` y `tests_harness/` | modify | low | `implementer_agent` | opus | medium | 4717 | | ⏳ |
-| W5 | `users/models/secrets.py` | modify | high | `implementer_agent` | opus | medium | 66204 | | ⏳ |
-| W6 | `users/services.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ⏳ |
-| W7 | `users/models/user.py` | modify | high | `implementer_agent` | opus | medium | 66204 | | ⏳ |
-| W8 | `users/managers.py` | modify | high | `implementer_agent` | opus | medium | 66204 | yes | ⏳ |
-| W9 | `users/serializers/registration.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ⏳ |
-| W10 | `users/serializers/user.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ⏳ |
-| W11 | `users/serializers/secrets.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ⏳ |
-| W12 | `users/views.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ⏳ |
-| W13 | `users/views.py` | modify | high | `implementer_agent` | opus | medium | 66204 | | ⏳ |
-| W14 | `users/views.py` | modify | low | `implementer_agent` | opus | medium | 4717 | | ⏳ |
-| W15 | `users/signals.py` | modify | low | `implementer_agent` | opus | medium | 4717 | | ⏳ |
-| W16 | `users/tests/test_api.py` | modify | low | `implementer_agent` | opus | medium | 4717 | | ⏳ |
-| W17 | `pyproject.toml` | modify | low | `implementer_agent` | opus | medium | 4613 | | ⏳ |
-| W18 | `users/urls.py` | modify | low | `implementer_agent` | opus | medium | 4717 | yes | ⏳ |
-| W19 | `docs/decisions/ADR-0006-encrypted-two-factor-material.md` | create | low | `doc_orchestrator` | opus | medium | 115354 | | ⏳ |
-| W20 | `docs/decisions/ADR-0007-suspension-through-is-active.md` | create | low | `doc_orchestrator` | opus | medium | 115354 | | ⏳ |
-| W21 | `docs/contracts/USERS_CONTRACT.md` | modify | medium | `doc_orchestrator` | opus | medium | 3753 | | ⏳ |
-| W22 | `.github/workflows/ci.yml` | modify | low | `implementer_agent` | opus | medium | 4613 | | ⏳ |
+| W1 | `requirements.txt` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ✅ `c1ad808` |
+| W2 | `requirements-dev.txt` | modify | low | `implementer_agent` | opus | medium | 4613 | | ✅ `ed70c4f` |
+| W3 | `ruff.toml` | modify | low | `implementer_agent` | opus | medium | 4613 | | ✅ `a1a75ea` |
+| W4 | `users/` y `tests_harness/` | modify | low | `implementer_agent` | opus | medium | 4717 | | ✅ `9c1221e` |
+| W5 | `users/models/secrets.py` | modify | high | `implementer_agent` | opus | medium | 66204 | | ✅ `b95b404` |
+| W6 | `users/services.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ✅ `518c51e`, `3f5ef0d`, `b1334c1` |
+| W7 | `users/models/user.py` | modify | high | `implementer_agent` | opus | medium | 66204 | | ✅ `0bbe58b`, `00123f7`, `3325257` |
+| W8 | `users/managers.py` | modify | high | `implementer_agent` | opus | medium | 66204 | yes | ✅ `8d64968` |
+| W9 | `users/serializers/registration.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ✅ `de38470` |
+| W10 | `users/serializers/user.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ✅ `0404b52` |
+| W11 | `users/serializers/secrets.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ✅ `2d4a7da` |
+| W12 | `users/views.py` | modify | medium | `implementer_agent` | opus | medium | 10101 | | ✅ `0bfbf92` |
+| W13 | `users/views.py` | modify | high | `implementer_agent` | opus | medium | 66204 | | ✅ `a8bc3ae` |
+| W14 | `users/views.py` | modify | low | `implementer_agent` | opus | medium | 4717 | | ✅ `ea7da05` |
+| W15 | `users/signals.py` | modify | low | `implementer_agent` | opus | medium | 4717 | | ✅ `ceb2582` |
+| W16 | `users/tests/test_api.py` | modify | low | `implementer_agent` | opus | medium | 4717 | | ✅ `78db540` |
+| W17 | `pyproject.toml` | modify | low | `implementer_agent` | opus | medium | 4613 | | ✅ `5e23406` |
+| W18 | `users/urls.py` | modify | low | `implementer_agent` | opus | medium | 4717 | yes | ✅ `4e8d8c4` |
+| W19 | `docs/decisions/ADR-0006-encrypted-two-factor-material.md` | create | low | `doc_orchestrator` | opus | medium | 115354 | | ✅ `989b3b3` |
+| W20 | `docs/decisions/ADR-0007-suspension-through-is-active.md` | create | low | `doc_orchestrator` | opus | medium | 115354 | | ✅ `bef1b31` |
+| W21 | `docs/contracts/USERS_CONTRACT.md` | modify | medium | `doc_orchestrator` | opus | medium | 3753 | | ✅ `c2c7fbd` |
+| W22 | `.github/workflows/ci.yml` | modify | low | `implementer_agent` | opus | medium | 4613 | | ✅ `58baf06` |
 
 Total estimate: 601920 `fresh` tokens.
 
