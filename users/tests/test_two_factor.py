@@ -55,20 +55,28 @@ def test_migration_encrypts_existing_secrets_and_reverses() -> None:
         executor = MigrationExecutor(connection)
         executor.migrate(BEFORE)
         old = executor.loader.project_state(BEFORE).apps.get_model("users", "UserSecret")
-        old.objects.filter(user_id=user.pk).update(otp_secret_key=LEGACY_SECRET)
+        # Only a host could have stored codes: 2.x itself discarded them.
+        old.objects.filter(user_id=user.pk).update(
+            otp_secret_key=LEGACY_SECRET, otp_recovery_codes="AAAA1111,BBBB2222"
+        )
 
         executor = MigrationExecutor(connection)
         executor.migrate(AFTER)
         new = executor.loader.project_state(AFTER).apps.get_model("users", "UserSecret")
-        ciphertext = new.objects.get(user_id=user.pk).otp_secret_encrypted
+        row = new.objects.get(user_id=user.pk)
+        ciphertext = row.otp_secret_encrypted
         assert ciphertext != LEGACY_SECRET
         assert UserSecret(otp_secret_encrypted=ciphertext).get_sensitive_data("otp_secret") == (
             LEGACY_SECRET
         )
+        codes = UserSecret(otp_recovery_codes_encrypted=row.otp_recovery_codes_encrypted)
+        assert codes.get_sensitive_data("otp_recovery_codes") == "AAAA1111,BBBB2222"
 
         executor = MigrationExecutor(connection)
         executor.migrate(BEFORE)
-        assert old.objects.get(user_id=user.pk).otp_secret_key == LEGACY_SECRET
+        restored = old.objects.get(user_id=user.pk)
+        assert restored.otp_secret_key == LEGACY_SECRET
+        assert restored.otp_recovery_codes == "AAAA1111,BBBB2222"
     finally:
         MigrationExecutor(connection).migrate(latest)
 
@@ -180,3 +188,35 @@ def test_a_vault_loaded_earlier_does_not_undo_another_write(write: str) -> None:
         VerificationService.setup_2fa(slow_request)
 
     assert UserSecret.objects.get(user=user).get_sensitive_data("dni") == "12345678Z"
+
+
+@pytest.mark.django_db
+def test_activation_is_stored_and_blocks_a_second_setup(enrolled) -> None:
+    """Replacing an active second factor would need only an open session."""
+    user, totp = enrolled
+    api = APIClient()
+    api.force_authenticate(user)
+
+    activated = api.post("/api/v1/users/me/2fa/activate/", {"token": totp.now()})
+    assert activated.status_code == status.HTTP_200_OK
+    stored = User.objects.get(pk=user.pk)
+    assert stored.two_factor_enabled is True
+
+    api.force_authenticate(stored)
+    repeated = api.post("/api/v1/users/me/2fa/setup/")
+    assert repeated.status_code == status.HTTP_400_BAD_REQUEST
+    vault = UserSecret.objects.get(user=user)
+    assert vault.get_sensitive_data("otp_secret") == totp.secret
+
+
+@pytest.mark.django_db
+def test_a_used_token_does_not_block_another_user(enrolled) -> None:
+    """Two accounts can show the same six digits at the same moment."""
+    user, totp = enrolled
+    other = UserFactory()
+    other.secrets.set_sensitive_data("otp_secret", totp.secret)
+    other.secrets.save()
+    token = totp.now()
+
+    assert VerificationService.verify_2fa(user, token) is True
+    assert VerificationService.verify_2fa(other, token) is True

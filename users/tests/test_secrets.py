@@ -89,9 +89,9 @@ class TestVaultWrites:
         )
 
         audited = set(
-            UserSecretAudit.objects.filter(user=user).values_list("field_affected", flat=True)
+            UserSecretAudit.objects.filter(user=user).values_list("field_affected", "action_type")
         )
-        assert {"dni", "date_of_birth"} <= audited
+        assert {("dni", "UPDATE"), ("date_of_birth", "UPDATE")} <= audited
 
     def test_repeated_dni_is_a_client_error(self, stepped_up) -> None:
         """The unique blind index turned a repeated value into a 500."""
