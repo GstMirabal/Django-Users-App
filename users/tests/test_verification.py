@@ -174,3 +174,12 @@ def test_secret_model_has_no_plaintext_otp_column() -> None:
 
     assert "verification_otp_encrypted" in columns
     assert "verification_otp" not in columns
+
+
+@pytest.mark.django_db
+def test_non_ascii_code_is_rejected_without_an_error() -> None:
+    """`compare_digest` raises on non-ASCII text, which surfaced as a 500."""
+    user = UserFactory()
+    VerificationService.initialize_verification_flow(user)
+
+    assert VerificationService.verify_account(user, "ñññ") is False

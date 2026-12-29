@@ -111,7 +111,8 @@ class VerificationService:
 
         # Constant-time comparison: the code is short and guessable enough that
         # a timing side channel is worth closing.
-        if not secrets_module.compare_digest(stored, code):
+        # Bytes, because `compare_digest` raises TypeError on non-ASCII text.
+        if not secrets_module.compare_digest(stored.encode(), code.encode()):
             logger.warning("Invalid verification code presented for user %s", user.pk)
             return False
 
