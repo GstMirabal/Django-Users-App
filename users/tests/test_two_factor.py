@@ -1,5 +1,9 @@
 """Storage and use of two-factor material (ADR-0006)."""
 
+from datetime import datetime
+from types import SimpleNamespace
+
+import pyotp
 import pytest
 from django.core.cache import cache
 from django.db import connection
@@ -111,3 +115,45 @@ def test_two_factor_endpoints_are_throttled(path: str) -> None:
     cache.clear()
     assert status.HTTP_429_TOO_MANY_REQUESTS not in answers[:5]
     assert answers[5] == status.HTTP_429_TOO_MANY_REQUESTS
+
+
+@pytest.fixture
+def enrolled():
+    """A user with a TOTP secret, and the generator of their tokens."""
+    cache.clear()
+    user = UserFactory()
+    yield user, pyotp.TOTP(VerificationService.setup_2fa(user)["secret"])
+    cache.clear()
+
+
+@pytest.mark.django_db
+def test_used_token_is_refused_in_other_unicode_digits(enrolled) -> None:
+    """pyotp accepts full-width digits, which the replay record did not match."""
+    user, totp = enrolled
+    token = totp.now()
+    full_width = "".join(chr(ord(digit) + 0xFEE0) for digit in token)
+
+    assert VerificationService.verify_2fa(user, token) is True
+    assert VerificationService.verify_2fa(user, full_width) is False
+
+
+@pytest.mark.django_db
+def test_used_token_is_refused_for_as_long_as_it_is_valid(enrolled, monkeypatch) -> None:
+    """A token lives for 90 seconds, and its use was forgotten after 60."""
+    user, totp = enrolled
+    start = 1_800_000_000  # The first second of a 30-second step.
+    now = [start]
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromtimestamp(now[0], tz)
+
+    monkeypatch.setattr("pyotp.totp.datetime", SimpleNamespace(datetime=Clock))
+    monkeypatch.setattr("time.time", lambda: now[0])
+    token = totp.at(start + 30)
+    assert VerificationService.verify_2fa(user, token) is True
+
+    now[0] = start + 89
+    assert totp.verify(token, valid_window=1), "the token itself is still valid"
+    assert VerificationService.verify_2fa(user, token) is False

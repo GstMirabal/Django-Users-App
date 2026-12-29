@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, TypedDict
 import pyotp
 from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
@@ -19,6 +20,11 @@ if TYPE_CHECKING:
     from .models.user import User
 
 logger = logging.getLogger(__name__)
+
+TOTP_DRIFT_STEPS = 1
+# How long one token stays valid: its own 30-second step plus the drift on each
+# side. Forgetting a used token any sooner would let it be accepted again.
+TOTP_LIFETIME_SECONDS = 30 * (2 * TOTP_DRIFT_STEPS + 1)
 UserModel = get_user_model()
 
 
@@ -173,28 +179,32 @@ class VerificationService:
 
     @staticmethod
     def verify_2fa(user: User, token: str) -> bool:
+        """Validates a TOTP token, accepting each one only once.
+
+        Args:
+            user (User): The account presenting the token.
+            token (str): The six-digit token. One step of clock drift is
+                tolerated in either direction.
+
+        Returns:
+            bool: True when the token was valid and had not been used.
         """
-        Validates a TOTP token with Drift Protection and Anti-Replay.
-        """
-        secret = user.secrets.get_sensitive_data("otp_secret")
-        if not secret:
+        # pyotp treats other Unicode digits as equal to 0-9. Without this check
+        # a used token was accepted again in full-width digits, because the
+        # replay record is keyed by the text.
+        if not (token.isascii() and token.isdigit()):
             return False
 
-        from django.core.cache import cache
+        secret = user.secrets.get_sensitive_data("otp_secret")
+        if not secret or not pyotp.TOTP(secret).verify(token, valid_window=TOTP_DRIFT_STEPS):
+            return False
 
-        # 1. Anti-Replay: Verify if the token was already used in the current window
-        cache_key = f"totp_used_{user.id}_{token}"
-        if cache.get(cache_key):
+        # `add` writes only when the key is absent, so two concurrent requests
+        # cannot both spend one token.
+        if not cache.add(f"totp_used_{user.id}_{token}", True, timeout=TOTP_LIFETIME_SECONDS):
             logger.warning("TOTP replay attempt for user %s", user.id)
             return False
-
-        totp = pyotp.TOTP(secret)
-        is_valid = totp.verify(token, valid_window=1)
-
-        if is_valid:
-            cache.set(cache_key, True, timeout=60)
-
-        return is_valid
+        return True
 
     @staticmethod
     @transaction.atomic
