@@ -1,4 +1,5 @@
 import uuid
+from typing import Any
 
 from django.contrib.auth.models import AbstractUser
 from django.db import models
@@ -57,7 +58,14 @@ class User(AbstractUser):
     deleted_at = models.DateTimeField(_("Deleted at"), blank=True, null=True, default=None)
     is_verified = models.BooleanField(_("Email verified"), default=False)
     two_factor_enabled = models.BooleanField(_("2FA active"), default=False)
-    is_suspended = models.BooleanField(_("Is suspended"), default=False)
+    is_suspended = models.BooleanField(
+        _("Is suspended"),
+        default=False,
+        help_text=_(
+            "Suspending an account also deactivates it. To lift the suspension, "
+            "clear this box and tick 'active' again."
+        ),
+    )
 
     suspension_reason = models.TextField(_("Suspension reason"), blank=True, null=True)
 
@@ -95,3 +103,26 @@ class User(AbstractUser):
 
     def __str__(self) -> str:
         return self.email
+
+    def save(self, **kwargs: Any) -> None:
+        """Saves the account, deactivating it first when it is suspended.
+
+        Django's login backend and simplejwt both refuse an inactive user, so
+        tying the two flags makes a suspension effective in every host without
+        extra configuration (ADR-0007). `QuerySet.update()` bypasses this.
+
+        Args:
+            **kwargs (Any): Forwarded to `Model.save()`.
+        """
+        if self.is_suspended and self.is_active:
+            self.is_active = False
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = {*kwargs["update_fields"], "is_active"}
+        super().save(**kwargs)
+
+    def reinstate(self) -> None:
+        """Lifts a suspension and lets the account sign in again."""
+        self.is_suspended = False
+        self.suspension_reason = None
+        self.is_active = True
+        self.save(update_fields=["is_suspended", "suspension_reason", "is_active", "updated_at"])
