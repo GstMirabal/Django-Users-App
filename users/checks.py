@@ -16,9 +16,7 @@ from .events import verification_code_issued
 
 
 @register()
-def check_verification_delivery_is_wired(
-    app_configs: Any, **kwargs: Any
-) -> list[CheckMessage]:
+def check_verification_delivery_is_wired(app_configs: Any, **kwargs: Any) -> list[CheckMessage]:
     """Warn when nothing listens for `verification_code_issued`.
 
     The app announces the code and does not deliver it, so with no receiver
@@ -58,9 +56,7 @@ def check_verification_delivery_is_wired(
 
 
 @register()
-def check_axes_username_field_is_pinned(
-    app_configs: Any, **kwargs: Any
-) -> list[CheckMessage]:
+def check_axes_username_field_is_pinned(app_configs: Any, **kwargs: Any) -> list[CheckMessage]:
     """Warn when `django-axes` will record failed logins against nobody.
 
     From axes 8 the default for `AXES_USERNAME_FORM_FIELD` is derived from the

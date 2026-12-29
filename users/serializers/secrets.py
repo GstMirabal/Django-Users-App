@@ -24,9 +24,7 @@ class UserSecretSerializer(serializers.Serializer):
     consumers.
     """
 
-    dni = serializers.CharField(
-        write_only=True, required=False, allow_blank=True, max_length=64
-    )
+    dni = serializers.CharField(write_only=True, required=False, allow_blank=True, max_length=64)
     phone_number = serializers.CharField(
         write_only=True, required=False, allow_blank=True, max_length=32
     )

@@ -32,11 +32,7 @@ def step_up_window_seconds() -> int:
         int: `settings.STEP_UP_WINDOW_SECONDS` when the host defines it,
             otherwise `STEP_UP_WINDOW_SECONDS_DEFAULT`.
     """
-    return int(
-        getattr(
-            settings, "STEP_UP_WINDOW_SECONDS", STEP_UP_WINDOW_SECONDS_DEFAULT
-        )
-    )
+    return int(getattr(settings, "STEP_UP_WINDOW_SECONDS", STEP_UP_WINDOW_SECONDS_DEFAULT))
 
 
 def verification_otp_ttl_minutes() -> int:

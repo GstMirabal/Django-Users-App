@@ -68,9 +68,7 @@ class VerificationService:
                 use the signal.
         """
         otp = VerificationService.generate_otp()
-        expires_at = timezone.now() + timedelta(
-            minutes=verification_otp_ttl_minutes()
-        )
+        expires_at = timezone.now() + timedelta(minutes=verification_otp_ttl_minutes())
 
         user.secrets.set_sensitive_data("verification_otp", otp)
         user.secrets.verification_otp_expires_at = expires_at
@@ -87,9 +85,7 @@ class VerificationService:
         # never read back, so this signal carries the only readable copy that
         # will ever exist. A project with no receiver connected is warned by
         # the `users.W001` system check.
-        verification_code_issued.send(
-            sender=type(user), user=user, code=otp, expires_at=expires_at
-        )
+        verification_code_issued.send(sender=type(user), user=user, code=otp, expires_at=expires_at)
         return otp
 
     @staticmethod
@@ -142,9 +138,7 @@ class VerificationService:
         from django.apps import apps
 
         audit_model = apps.get_model("users", "UserSecretAudit")
-        audit_model.objects.create(
-            user=user, field_affected=field, action_type=action
-        )
+        audit_model.objects.create(user=user, field_affected=field, action_type=action)
 
     @staticmethod
     def setup_2fa(user: User) -> Setup2FAResult:
@@ -162,8 +156,7 @@ class VerificationService:
         # Generate 8 recovery codes (8 chars each)
         alphabet = string.ascii_uppercase + string.digits
         recovery_list = [
-            "".join(secrets_module.choice(alphabet) for _ in range(8))
-            for _ in range(8)
+            "".join(secrets_module.choice(alphabet) for _ in range(8)) for _ in range(8)
         ]
 
         user.secrets.otp_secret_key = secret
@@ -190,9 +183,7 @@ class VerificationService:
         # 1. Anti-Replay: Verify if the token was already used in the current window
         cache_key = f"totp_used_{user.id}_{token}"
         if cache.get(cache_key):
-            logger.warning(
-                "TOTP replay attempt for user %s", user.id
-            )
+            logger.warning("TOTP replay attempt for user %s", user.id)
             return False
 
         totp = pyotp.TOTP(user.secrets.otp_secret_key)

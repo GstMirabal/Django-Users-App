@@ -25,8 +25,14 @@ copy, the full documentation lives at
 ## Installing it
 
 ```python
-INSTALLED_APPS = [..., "rest_framework", "rest_framework_simplejwt",
-                  "rest_framework_simplejwt.token_blacklist", "axes", "users"]
+INSTALLED_APPS = [
+    ...,
+    "rest_framework",
+    "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",
+    "axes",
+    "users",
+]
 AUTH_USER_MODEL = "users.User"
 ```
 

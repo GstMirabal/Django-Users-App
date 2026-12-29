@@ -55,9 +55,7 @@ def create_user_profile_and_secrets(
                 )
 
                 # Determine initial language preference
-                initial_language: str = registration_metadata.get(
-                    "language_code", "en-us"
-                )
+                initial_language: str = registration_metadata.get("language_code", "en-us")
 
                 # 1. Create UserProfile
                 UserProfile.objects.create(

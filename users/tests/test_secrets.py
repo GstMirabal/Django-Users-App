@@ -89,9 +89,7 @@ class TestVaultWrites:
         )
 
         audited = set(
-            UserSecretAudit.objects.filter(user=user).values_list(
-                "field_affected", flat=True
-            )
+            UserSecretAudit.objects.filter(user=user).values_list("field_affected", flat=True)
         )
         assert {"dni", "date_of_birth"} <= audited
 
@@ -111,9 +109,7 @@ class TestVaultWrites:
     def test_empty_payload_is_rejected(self, stepped_up) -> None:
         client, _user, headers = stepped_up
 
-        response = client.patch(
-            SECRETS_URL, {}, content_type="application/json", **headers
-        )
+        response = client.patch(SECRETS_URL, {}, content_type="application/json", **headers)
 
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
@@ -138,9 +134,9 @@ def test_setup_2fa_is_a_staticmethod() -> None:
     It worked only because the class attribute resolves to a plain function;
     instantiating the service and calling it would have broken.
     """
-    assert isinstance(
-        VerificationService.__dict__["setup_2fa"], staticmethod
-    ), "setup_2fa is not a staticmethod, unlike every sibling on the service"
+    assert isinstance(VerificationService.__dict__["setup_2fa"], staticmethod), (
+        "setup_2fa is not a staticmethod, unlike every sibling on the service"
+    )
 
     user = VerifiedUserFactory()
     result = VerificationService.setup_2fa(user)

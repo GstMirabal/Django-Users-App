@@ -87,9 +87,7 @@ class TestVerificationRules:
         user = UserFactory()
         otp = VerificationService.initialize_verification_flow(user)
 
-        user.secrets.verification_otp_expires_at = timezone.now() - timedelta(
-            minutes=1
-        )
+        user.secrets.verification_otp_expires_at = timezone.now() - timedelta(minutes=1)
         user.secrets.save(update_fields=["verification_otp_expires_at"])
 
         assert VerificationService.verify_account(user, otp) is False

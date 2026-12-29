@@ -24,9 +24,7 @@ class UserSecret(models.Model):
     )
 
     # Encrypted identity
-    dni_encrypted = models.TextField(
-        _("National ID (encrypted)"), blank=True, null=True
-    )
+    dni_encrypted = models.TextField(_("National ID (encrypted)"), blank=True, null=True)
     dni_index = models.CharField(
         _("National ID (blind index)"),
         max_length=64,
@@ -38,9 +36,7 @@ class UserSecret(models.Model):
     date_of_birth_encrypted = models.TextField(
         _("Date of birth (encrypted)"), blank=True, null=True
     )
-    phone_number_encrypted = models.TextField(
-        _("Phone number (encrypted)"), blank=True, null=True
-    )
+    phone_number_encrypted = models.TextField(_("Phone number (encrypted)"), blank=True, null=True)
     phone_number_index = models.CharField(
         _("Phone number (blind index)"),
         max_length=64,
@@ -48,9 +44,7 @@ class UserSecret(models.Model):
         blank=True,
         null=True,
     )
-    phone_verified_at = models.DateTimeField(
-        _("Phone verified at"), blank=True, null=True
-    )
+    phone_verified_at = models.DateTimeField(_("Phone verified at"), blank=True, null=True)
 
     # Registration verification code (ADR-0004). Its own encrypted field with
     # an expiry, rather than borrowing a credential column.
@@ -62,12 +56,8 @@ class UserSecret(models.Model):
     )
 
     # Two-factor authentication
-    otp_secret_key = models.CharField(
-        _("2FA secret key"), max_length=255, blank=True, null=True
-    )
-    otp_recovery_codes = models.TextField(
-        _("2FA recovery codes"), blank=True, null=True
-    )
+    otp_secret_key = models.CharField(_("2FA secret key"), max_length=255, blank=True, null=True)
+    otp_recovery_codes = models.TextField(_("2FA recovery codes"), blank=True, null=True)
     updated_at = models.DateTimeField(_("Last updated"), auto_now=True)
     deleted_at = models.DateTimeField(_("Deleted at"), blank=True, null=True, default=None)
 

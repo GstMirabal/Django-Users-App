@@ -85,9 +85,7 @@ def test_admin_does_not_render_secret_ciphertext(staff_client) -> None:
     secrets.otp_secret_key = "JBSWY3DPEHPK3PXP"
     secrets.save()
 
-    body = staff_client.get(
-        reverse("admin:users_user_change", args=[user.pk])
-    ).content.decode()
+    body = staff_client.get(reverse("admin:users_user_change", args=[user.pk])).content.decode()
 
     for field in (
         "dni_encrypted",
@@ -111,6 +109,5 @@ def test_admin_does_not_render_secret_ciphertext(staff_client) -> None:
     # Non-vacuity: the inline must actually be on the page, otherwise the
     # assertions above would pass for a page that renders no secret fields.
     assert "has_identity_data" in body, (
-        "the secret inline did not render; the assertions above would then pass "
-        "vacuously"
+        "the secret inline did not render; the assertions above would then pass vacuously"
     )

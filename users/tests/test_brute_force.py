@@ -92,9 +92,7 @@ def test_django_login_form_failures_are_recorded_against_the_account() -> None:
     user = VerifiedUserFactory()
     client = Client()
 
-    client.post(
-        "/admin/login/", {"username": user.email, "password": "wrong-password"}
-    )
+    client.post("/admin/login/", {"username": user.email, "password": "wrong-password"})
 
     recorded = list(AccessAttempt.objects.values_list("username", flat=True))
     assert recorded == [user.email], (
@@ -110,9 +108,7 @@ def test_missing_password_is_a_bad_request() -> None:
     user = VerifiedUserFactory()
     client = Client()
 
-    response = client.post(
-        REAUTH_URL, {}, content_type="application/json", **_bearer(user)
-    )
+    response = client.post(REAUTH_URL, {}, content_type="application/json", **_bearer(user))
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     assert not AccessAttempt.objects.exists()

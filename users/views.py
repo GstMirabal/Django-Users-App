@@ -75,23 +75,17 @@ class UserViewSet(GenericViewSet):
         """
         password = request.data.get("password")
         if not password:
-            return Response(
-                {"error": "Password is required."}, status=status.HTTP_400_BAD_REQUEST
-            )
+            return Response({"error": "Password is required."}, status=status.HTTP_400_BAD_REQUEST)
 
         authenticated = authenticate(
             request=request,
             username=request.user.get_username(),
-            password=password,
+            password=password,  # secret-scan: allow forwards request input
         )
 
         if authenticated is None or authenticated.pk != request.user.pk:
-            logger.warning(
-                "Failed step-up re-authentication for user %s", request.user.pk
-            )
-            return Response(
-                {"error": "Incorrect password."}, status=status.HTTP_403_FORBIDDEN
-            )
+            logger.warning("Failed step-up re-authentication for user %s", request.user.pk)
+            return Response({"error": "Incorrect password."}, status=status.HTTP_403_FORBIDDEN)
 
         step_up.grant(request, request.user)
         window_minutes = step_up_window_seconds() // 60
@@ -99,8 +93,7 @@ class UserViewSet(GenericViewSet):
         return Response(
             {
                 "detail": (
-                    "Step-Up validation successful. Access granted for "
-                    f"{window_minutes} minutes."
+                    f"Step-Up validation successful. Access granted for {window_minutes} minutes."
                 )
             },
             status=status.HTTP_200_OK,
@@ -146,9 +139,7 @@ class UserViewSet(GenericViewSet):
         try:
             user = User.objects.get(email=email)
         except User.DoesNotExist:
-            return Response(
-                {"error": "User does not exist."}, status=status.HTTP_404_NOT_FOUND
-            )
+            return Response({"error": "User does not exist."}, status=status.HTTP_404_NOT_FOUND)
 
         if VerificationService.verify_account(user, code):
             return Response(
@@ -181,9 +172,7 @@ class UserViewSet(GenericViewSet):
         user = request.user
 
         # UserProfile must exist, post_save guarantees atomic synthesis.
-        serializer = UserProfileSerializer(
-            user.profile, data=request.data, partial=True
-        )
+        serializer = UserProfileSerializer(user.profile, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
 
@@ -228,8 +217,7 @@ class UserViewSet(GenericViewSet):
         return Response(
             {
                 "detail": (
-                    "Scan this URI in your authenticator app and SAVE your "
-                    "recovery codes safely."
+                    "Scan this URI in your authenticator app and SAVE your recovery codes safely."
                 ),
                 "otp_uri": data["otp_uri"],
                 "secret": data["secret"],
@@ -277,13 +265,9 @@ class UserViewSet(GenericViewSet):
         confirmation = request.data.get("confirmation", "").strip().lower()
 
         if confirmation != f"delete {user.email}":
-            raise PermissionDenied(
-                f"Incorrect confirmation. Please type: 'delete {user.email}'"
-            )
+            raise PermissionDenied(f"Incorrect confirmation. Please type: 'delete {user.email}'")
 
-        logger.warning(
-            "Irreversible anonymisation started for user %s", user.pk
-        )
+        logger.warning("Irreversible anonymisation started for user %s", user.pk)
 
         # Extract the user into a specific single-object QuerySet
         # that utilizes the SoftDeleteQuerySet to trigger the Manager.

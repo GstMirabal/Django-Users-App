@@ -111,7 +111,7 @@ class SoftDeleteQuerySet(models.QuerySet):
 
                 # 3. UserSecret cleanup
                 if hasattr(user, "secrets"):
-                    secrets = user.secrets
+                    secrets = user.secrets  # secret-scan: allow reads a relation, holds no value
                     secrets.dni_encrypted = None
                     secrets.dni_index = None
                     secrets.date_of_birth_encrypted = None
@@ -209,9 +209,7 @@ class CustomUserManager(BaseUserManager.from_queryset(SoftDeleteQuerySet)):
         """
         extra_fields.setdefault("is_staff", False)
         extra_fields.setdefault("is_superuser", False)
-        return self._create_user(
-            email, username, password, registration_metadata, **extra_fields
-        )
+        return self._create_user(email, username, password, registration_metadata, **extra_fields)
 
     def create_superuser(
         self,

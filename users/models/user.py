@@ -21,9 +21,7 @@ class Address(models.Model):
     city = models.CharField(_("City"), max_length=100)
     postal_code = models.CharField(_("Postal code"), max_length=20)
     country = models.CharField(_("Country"), max_length=100)
-    state_province = models.CharField(
-        _("State / Province"), max_length=100, blank=True, null=True
-    )
+    state_province = models.CharField(_("State / Province"), max_length=100, blank=True, null=True)
 
     class Meta:
         app_label = "users"
@@ -52,19 +50,11 @@ class User(AbstractUser):
     )
 
     updated_at = models.DateTimeField(_("Updated at"), auto_now=True)
-    last_ip_address = models.GenericIPAddressField(
-        _("Last IP address"), blank=True, null=True
-    )
-    password_changed_at = models.DateTimeField(
-        _("Last password change"), blank=True, null=True
-    )
-    failed_login_attempts = models.PositiveIntegerField(
-        _("Failed login attempts"), default=0
-    )
+    last_ip_address = models.GenericIPAddressField(_("Last IP address"), blank=True, null=True)
+    password_changed_at = models.DateTimeField(_("Last password change"), blank=True, null=True)
+    failed_login_attempts = models.PositiveIntegerField(_("Failed login attempts"), default=0)
     is_anonymized = models.BooleanField(_("Is anonymized"), default=False)
-    deleted_at = models.DateTimeField(
-        _("Deleted at"), blank=True, null=True, default=None
-    )
+    deleted_at = models.DateTimeField(_("Deleted at"), blank=True, null=True, default=None)
     is_verified = models.BooleanField(_("Email verified"), default=False)
     two_factor_enabled = models.BooleanField(_("2FA active"), default=False)
     is_suspended = models.BooleanField(_("Is suspended"), default=False)

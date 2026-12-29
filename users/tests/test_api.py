@@ -65,9 +65,7 @@ class TestUserAPI:
         otp = user.secrets.get_sensitive_data("verification_otp")
 
         verify_url = reverse("users:user-verify")
-        response = client.post(
-            verify_url, {"email": "verify@user-app-template.com", "code": otp}
-        )
+        response = client.post(verify_url, {"email": "verify@user-app-template.com", "code": otp})
 
         assert response.status_code == status.HTTP_200_OK
         user.refresh_from_db()
@@ -85,9 +83,7 @@ class TestUserAPI:
 
         url = reverse("users:user-secrets")
         # Should fail with 403 because no Step-Up session exists yet (SessionAuth)
-        response = client.patch(
-            url, {"dni": "12345678Z"}, content_type="application/json"
-        )
+        response = client.patch(url, {"dni": "12345678Z"}, content_type="application/json")
         assert response.status_code == status.HTTP_403_FORBIDDEN
 
     def test_step_up_reauth_flow(self, client):
@@ -102,16 +98,12 @@ class TestUserAPI:
         client.force_login(user)
 
         reauth_url = reverse("users:user-reauth")
-        response = client.post(
-            reauth_url, {"password": password}, content_type="application/json"
-        )
+        response = client.post(reauth_url, {"password": password}, content_type="application/json")
         assert response.status_code == status.HTTP_200_OK
 
         # Now secrets should be accessible
         url = reverse("users:user-secrets")
-        response = client.patch(
-            url, {"dni": "87654321X"}, content_type="application/json"
-        )
+        response = client.patch(url, {"dni": "87654321X"}, content_type="application/json")
         assert response.status_code == status.HTTP_200_OK
 
     def test_2fa_anti_replay(self, client):
@@ -135,13 +127,9 @@ class TestUserAPI:
         activate_url = "/api/v1/users/me/2fa/activate/"
 
         # 1. First use: Success
-        response = client.post(
-            activate_url, {"token": token}, content_type="application/json"
-        )
+        response = client.post(activate_url, {"token": token}, content_type="application/json")
         assert response.status_code == status.HTTP_200_OK
 
         # 2. Replay usage: Failure
-        response = client.post(
-            activate_url, {"token": token}, content_type="application/json"
-        )
+        response = client.post(activate_url, {"token": token}, content_type="application/json")
         assert response.status_code == status.HTTP_400_BAD_REQUEST

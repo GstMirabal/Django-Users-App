@@ -48,11 +48,7 @@ class UserSecretInline(admin.StackedInline):
     @admin.display(boolean=True, description=_("Identity data stored"))
     def has_identity_data(self, obj: UserSecret) -> bool:
         """Reports whether any encrypted identity field is populated."""
-        return bool(
-            obj.dni_encrypted
-            or obj.date_of_birth_encrypted
-            or obj.phone_number_encrypted
-        )
+        return bool(obj.dni_encrypted or obj.date_of_birth_encrypted or obj.phone_number_encrypted)
 
     @admin.display(boolean=True, description=_("Two-factor configured"))
     def has_two_factor(self, obj: UserSecret) -> bool:
