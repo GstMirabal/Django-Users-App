@@ -56,38 +56,37 @@ def check_verification_delivery_is_wired(app_configs: Any, **kwargs: Any) -> lis
 
 
 @register()
-def check_axes_username_field_is_pinned(app_configs: Any, **kwargs: Any) -> list[CheckMessage]:
-    """Warn when `django-axes` will record failed logins against nobody.
+def check_axes_names_the_account(app_configs: Any, **kwargs: Any) -> list[CheckMessage]:
+    """Warn when `django-axes` cannot tell which account a login names.
 
-    From axes 8 the default for `AXES_USERNAME_FORM_FIELD` is derived from the
-    user model's `USERNAME_FIELD`, which is `email` here, while Django's own
-    `AuthenticationForm` names its field `username` whatever the model says.
-    Left at the default, axes stores every failed admin or `LoginView` attempt
-    with `username=None`: lockout degrades from per-account to per-IP and
-    `AXES_RESET_ON_SUCCESS` stops matching. Nothing raises.
+    Django's `AuthenticationForm` sends the address as `username` and simplejwt
+    sends it as `email`. Without a callable, axes 8 reads one key,
+    `AXES_USERNAME_FORM_FIELD`, and stores the other login with
+    `username=None`: all accounts then share one counter per IP, and
+    `AXES_RESET_ON_SUCCESS` stops matching. Axes 9 also tries `USERNAME_FIELD`,
+    but still counts each spelling of one address apart. Nothing raises.
+
+    A callable of the host's own is accepted without judging what it returns.
 
     Args:
         app_configs: Unused; the check is not per-app.
         **kwargs: Additional arguments passed by Django's check framework.
 
     Returns:
-        list[CheckMessage]: A single `users.W002` when the setting is not
-            pinned to the literal form field name, an empty list otherwise.
+        list[CheckMessage]: A single `users.W002` when axes is installed and
+            `AXES_USERNAME_CALLABLE` is unset, an empty list otherwise.
     """
-    if "axes" not in settings.INSTALLED_APPS:
-        return []
-    # The library's lazy default proxies both `==` and `isinstance`, so only
-    # the concrete type tells a pinned value apart from a derived one.
-    value = getattr(settings, "AXES_USERNAME_FORM_FIELD", None)
-    if type(value) is str and value == "username":
+    if "axes" not in settings.INSTALLED_APPS or getattr(settings, "AXES_USERNAME_CALLABLE", None):
         return []
     return [
         DjangoWarning(
-            "AXES_USERNAME_FORM_FIELD is not pinned, so django-axes will "
-            "record failed logins with username=None and brute-force "
-            "protection degrades from per-account to per-IP.",
+            "AXES_USERNAME_CALLABLE is not set, so django-axes does not count "
+            "failed logins per account: version 8 stores some with "
+            "username=None, and later versions count each spelling of an "
+            "address apart.",
             hint=(
-                'Set AXES_USERNAME_FORM_FIELD = "username" in your settings. '
+                'Set AXES_USERNAME_CALLABLE = "users.lockout.account_name" in your '
+                "settings. "
                 "See docs/contracts/USERS_CONTRACT.md, 'Host requirements'."
             ),
             id="users.W002",

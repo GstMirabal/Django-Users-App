@@ -117,12 +117,16 @@ def test_f001_a_host_with_no_receiver_is_warned() -> None:
         assert check_verification_delivery_is_wired(None) == []
 
 
-@override_settings(AXES_USERNAME_FORM_FIELD="email")
+@pytest.mark.parametrize("form_field", ["username", "email"])
 @pytest.mark.django_db
-def test_f002_axes_misconfiguration_is_warned() -> None:
+def test_f002_axes_misconfiguration_is_warned(settings, form_field: str) -> None:
     """Lockout degrading to per-IP raises nothing, so it needs a check too."""
-    ids = {message.id for message in run_checks()}
-    assert "users.W002" in ids
+    settings.AXES_USERNAME_FORM_FIELD = form_field
+    settings.AXES_USERNAME_CALLABLE = None
+    assert "users.W002" in {message.id for message in run_checks()}
+
+    settings.AXES_USERNAME_CALLABLE = "users.lockout.account_name"
+    assert "users.W002" not in {message.id for message in run_checks()}
 
 
 @override_settings(REST_FRAMEWORK={})

@@ -104,15 +104,12 @@ AUTHENTICATION_BACKENDS = [
 
 AXES_FAILURE_LIMIT = 5
 AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
-# A host requirement, not an app default — the app cannot set this for you.
-# From axes 8 the default is derived from `get_user_model().USERNAME_FIELD`
-# (`email` here), while Django's `AuthenticationForm` always names its field
-# `username`. Unset, axes then records every admin/LoginView failure as
-# `username=None` and lockout silently degrades to per-IP. The older default
-# (a literal `"username"`, up to 6.5.1) needed nothing here, which is why
-# requirements.txt floors axes at 8.3: one behaviour to document, not two. See
-# docs/contracts/USERS_CONTRACT.md, "Host requirements".
-AXES_USERNAME_FORM_FIELD = "username"
+# A host requirement, not an app default: the app cannot set this for you. Without
+# it, axes 8 stores the failures of the login form or of the token endpoint with
+# `username=None`, and lockout silently degrades to per-IP. Axes 9 counts each
+# spelling of an address apart. See docs/contracts/USERS_CONTRACT.md, "Host
+# requirements".
+AXES_USERNAME_CALLABLE = "users.lockout.account_name"
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
