@@ -21,7 +21,8 @@ sequence that reproduces it. A failing test is the clearest form of all three.
 
 | Version | Supported |
 | :--- | :--- |
-| `2.x` | Yes |
+| `3.x` | Yes |
+| `2.x` | No — it stores TOTP secrets in plain text and does not block suspended accounts. *Upgrading from 2.x* in `docs/contracts/USERS_CONTRACT.md` lists the steps |
 | `1.x` | No — a different artefact, a complete Django project rather than this app |
 
 ## What this app is responsible for, and what it is not
@@ -49,7 +50,7 @@ again is not necessary.
 
 | Limitation | Consequence |
 | :--- | :--- |
-| **No key rotation path.** `get_fernet()` builds a plain `Fernet(MASTER_KEY)` and blind indexes use a single `ENCRYPTION_PEPPER`. | Changing either makes every stored secret undecryptable and every index unsearchable. There is no supported migration. Tracked as roadmap item P1-11. |
+| **No key rotation path.** `get_fernet()` builds a plain `Fernet(MASTER_KEY)` and blind indexes use a single `ENCRYPTION_PEPPER`. | Changing either makes every stored secret undecryptable and every index unsearchable. There is no supported migration, and none is planned. |
 | **HS256 is symmetric.** | Any service verifying tokens holds the key that mints them. See [ADR-0003](docs/decisions/ADR-0003-separate-jwt-signing-key.md). |
 | **Step-up grants are per user, not per device.** | A grant applies to every concurrent session of that user until the window lapses. See [ADR-0002](docs/decisions/ADR-0002-hybrid-step-up-authentication.md) §3. |
 | **Anonymisation is irreversible by design.** | `restore()` refuses an anonymised row. This is the intended behaviour, not a defect. |

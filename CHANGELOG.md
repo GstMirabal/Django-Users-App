@@ -8,6 +8,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · Versioning: [SemVer](
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-29
+
 ### Hotfix H-001 — failed logins counted per account
 
 Found by installing the app in `Django-Pro-Template`.
@@ -42,8 +44,8 @@ Found by installing the app in `Django-Pro-Template`.
 
 ### Sprint #005 closeout — two-factor material, suspension and account identity
 
-An audit of the dependencies and of the code. Four changes are breaking, so the
-next release is a major version. *Upgrading from 2.x* in
+An audit of the dependencies and of the code. Four changes are breaking, so this
+is a major version. *Upgrading from 2.x* in
 `docs/contracts/USERS_CONTRACT.md` lists what a host has to do.
 
 #### Breaking

@@ -75,14 +75,14 @@
     "cache": "host must supply one shared across workers (contract requirement)"
   },
   "status": "CLOSED_SUCCESSFULLY",
-  "topology_version": "2.0.1-005-closed_successfully",
+  "topology_version": "3.0.0-005-closed_successfully",
   "session_id": "20261229T062544Z-5207",
   "session_tool": "claude-code",
   "delegation_mode": "native",
   "start_time": "2026-12-29T06:25:44Z",
-  "last_updated": "2026-12-29T07:25:29Z",
+  "last_updated": "2026-12-29T09:17:29Z",
   "session_count": 2,
   "end_time": "2026-12-29T07:25:28Z",
   "resume_pointer": {},
-  "last_close_commit": "049645f92fda4429d00c10523affbfb3d6a8acaf"
+  "last_close_commit": "a8fea9a745520bb6b4a01d6da709f12e74235d02"
 }
