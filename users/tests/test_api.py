@@ -124,9 +124,7 @@ class TestUserAPI:
         token = totp.now()
 
         client.force_login(user)
-        # Hardcoded path: reverse() does not resolve nested router actions
-        # here. Tracked for cleanup in the test-suite unification sprint.
-        activate_url = "/api/v1/users/me/2fa/activate/"
+        activate_url = reverse("users:user-activate-2fa")
 
         # 1. First use: Success
         response = client.post(activate_url, {"token": token}, content_type="application/json")
