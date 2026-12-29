@@ -1,13 +1,15 @@
 """Tells `django-axes` which account a login attempt is aimed at.
 
 The host points `AXES_USERNAME_CALLABLE` at `account_name`. Django's login form
-sends the address as `username`, and simplejwt sends it as `email`. Axes 8 reads
-only one of the two keys, and axes 9 reads both but counts each spelling apart.
+sends the address as `username`, simplejwt sends it as `email`, and axes itself
+uses the key named by `AXES_USERNAME_FORM_FIELD`. All three have to give the same
+name, or failures are stored under one and looked up under another.
 """
 
 from collections.abc import Mapping
 from typing import Any
 
+from django.conf import settings
 from django.http import HttpRequest
 
 # Size of the column where axes stores the name. Version 8.3 does not shorten a
@@ -33,5 +35,6 @@ def account_name(request: HttpRequest, credentials: Mapping[str, Any] | None = N
     source = credentials or getattr(request, "data", None) or getattr(request, "POST", None)
     if not isinstance(source, Mapping):
         return None
-    name = source.get("username") or source.get("email")
+    keys = (str(getattr(settings, "AXES_USERNAME_FORM_FIELD", "username")), "username", "email")
+    name = next((source.get(key) for key in keys if source.get(key)), None)
     return name.lower()[:MAX_LENGTH] if isinstance(name, str) else None

@@ -103,12 +103,11 @@ AUTHENTICATION_BACKENDS = [
 ]
 
 AXES_FAILURE_LIMIT = 5
+# Two host requirements, not app defaults: the app cannot set them for you.
+# Without the first, axes locks by IP address alone. Without the second, it cannot
+# always tell which account a login names. Nothing raises in either case. See
+# docs/contracts/USERS_CONTRACT.md, "Host requirements".
 AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
-# A host requirement, not an app default: the app cannot set this for you. Without
-# it, axes 8 stores the failures of the login form or of the token endpoint with
-# `username=None`, and lockout silently degrades to per-IP. Axes 9 counts each
-# spelling of an address apart. See docs/contracts/USERS_CONTRACT.md, "Host
-# requirements".
 AXES_USERNAME_CALLABLE = "users.lockout.account_name"
 
 REST_FRAMEWORK = {

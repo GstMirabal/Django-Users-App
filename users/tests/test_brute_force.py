@@ -8,10 +8,10 @@ endpoint — a password oracle available to anyone holding a valid token — sat
 entirely outside lockout, limited only by the 5/min throttle.
 
 A login view reaches axes with the address under a key of its own choosing:
-`username` from Django's `AuthenticationForm`, `email` from simplejwt. Axes 8
-looks for one key unless `AXES_USERNAME_CALLABLE` is set, so the other login was
-stored with `username=None`. Axes 9 finds both. Nothing raises, which is what
-makes it worth a test, and worth running on both versions.
+`username` from Django's `AuthenticationForm`, `email` from simplejwt. Without
+`AXES_USERNAME_CALLABLE`, which of them axes can name depends on its version and
+on `AXES_USERNAME_FORM_FIELD`. Nothing raises, which is what makes it worth a
+test, and worth running on both versions.
 """
 
 import pytest
@@ -149,3 +149,20 @@ def test_both_logins_and_every_spelling_share_one_allowance() -> None:
 
     assert set(AccessAttempt.objects.values_list("username", flat=True)) == {user.email}
     assert _token_login(user.email, DEFAULT_PASSWORD) == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.parametrize("form_field", ["username", "email", "login"])
+@pytest.mark.django_db
+def test_lockout_holds_for_any_axes_form_field(settings, form_field: str) -> None:
+    """Axes looks the account up under this key, so it must find the same name."""
+    settings.AXES_USERNAME_FORM_FIELD = form_field
+    user = VerifiedUserFactory(is_staff=True)
+
+    def log_in(password: str) -> int:
+        data = {"username": user.email, "password": password}
+        return Client().post("/admin/login/", data).status_code
+
+    for _ in range(settings.AXES_FAILURE_LIMIT):
+        log_in("wrong-password")
+
+    assert log_in(DEFAULT_PASSWORD) == status.HTTP_429_TOO_MANY_REQUESTS
