@@ -1,7 +1,7 @@
 # 🧭 System Overview: Django-Users-App
-**Last Audit Sprint**: #004
-**Last Audit Date**: 2026-08-02
-**Last Audit Commit SHA**: 81e62a7
+**Last Audit Sprint**: #005
+**Last Audit Date**: 2026-12-29
+**Last Audit Commit SHA**: cb19a27
 
 This is the **Documentation Entry Point**. `agents.md §0 (Entry Point)` requires every session to read this file before anything else. It is intentionally short — for the full component inventory, see `.agents/docs/architecture/topology_map.md`.
 
@@ -18,7 +18,7 @@ This repository uses the **Token-Optimized Agent Pipeline (`.agents`)** framewor
 | Aspect | Value |
 | :--- | :--- |
 | **Language / Runtime** | Python 3.13 |
-| **Framework** | Django 5.2 LTS to 6.0, verified at both ends of the range |
+| **Framework** | Django 5.2 LTS to 6.1, verified at both ends of the range |
 | **API layer** | Django REST Framework |
 | **Datastore** | The host's choice. The suite runs on in-RAM SQLite. |
 | **Cache** | The host must supply one shared across workers — a security dependency, not an optimisation (ADR-0001) |
@@ -96,6 +96,9 @@ Run `/agents:start`. It will:
 | `docs/sprints/000-backend-identity/` | History | The Scenario C onboarding audit record. |
 | `docs/sprints/001-backend-verification/` | History | Repair of five blocking defects; test harness and CI restored. |
 | `docs/sprints/002-backend-security/` | History | Seven P0 security defects closed; first four ADRs. |
+| `docs/sprints/003-backend-generalization/` | History | Exchange-specific code removed; module in English. |
+| `docs/sprints/004-app-extraction/` | History | The app extracted from its project, then audited. |
+| `docs/sprints/005-backend-users/` | History | Two-factor material, suspension and account identity. |
 | `docs/decisions/ADR-*.md` | Explanation | Recorded rationale, immutable once accepted. |
 
 ## 7. Full inventory
