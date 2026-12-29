@@ -46,3 +46,10 @@ schema.json
 
 # .agents ephemeral memory (agents.md §4 ephemeral_memory) — purged at sprint close
 /memory/
+
+
+# .agents Claude/Cursor bridge + graphify output (regenerated locally, never commit)
+/.cursor/commands/
+/.cursor/rules/
+/.cursor/agents/
+/.cursor/mcp.json

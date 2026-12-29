@@ -8,6 +8,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · Versioning: [SemVer](
 
 ## [Unreleased]
 
+### Framework pin
+
+- `chore(deps): pin .agents to v4.46.0 #004`. The bridge installer was re-run:
+  it changes `.claude/settings.json`, `.mcp.json` and `.gitignore`.
+
 ### Sprint #004 closeout — framework findings returned upstream
 
 Documentation and governance only; nothing in `users/` changed.
