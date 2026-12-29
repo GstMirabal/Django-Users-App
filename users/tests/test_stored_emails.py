@@ -4,6 +4,9 @@ import pytest
 from django.core.cache import cache
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
+from django.db.models import EmailField
+from django.db.models.lookups import IExact
+from django.test.utils import register_lookup
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -56,7 +59,7 @@ def test_an_account_stored_with_capitals_works_after_the_upgrade(upgrade) -> Non
 
 @pytest.mark.parametrize("other", ["twin@example.test", "TWIN@example.test"])
 def test_the_upgrade_stops_when_two_accounts_share_an_address(upgrade, other: str) -> None:
-    """Nothing changes, and the message names the account to resolve."""
+    """Nothing changes, and the message names both accounts of the pair."""
     first, second, bystander = UserFactory(), UserFactory(), UserFactory()
     _store(first, "Twin@example.test")
     _store(second, other)
@@ -65,6 +68,28 @@ def test_the_upgrade_stops_when_two_accounts_share_an_address(upgrade, other: st
     with pytest.raises(RuntimeError, match="Nothing was modified") as failure:
         upgrade()
 
-    assert str(first.pk) in str(failure.value) or str(second.pk) in str(failure.value)
+    assert str(first.pk) in str(failure.value)
+    assert str(second.pk) in str(failure.value)
+    assert str(bystander.pk) not in str(failure.value)
     stored = set(User.objects.values_list("email", flat=True))
     assert stored == {"Twin@example.test", other, "Alone@example.test"}
+
+
+def test_a_lone_account_is_not_its_own_twin(upgrade) -> None:
+    """MySQL compares without case by default, so the row matched itself."""
+
+    class CaseInsensitiveExact(IExact):
+        lookup_name = "exact"
+
+        def get_rhs_op(self, connection, rhs: str) -> str:
+            return connection.operators["iexact"] % rhs
+
+    user = UserFactory()
+    _store(user, "Alone@example.test")
+
+    with register_lookup(EmailField, CaseInsensitiveExact):
+        assert User.objects.filter(email="alone@example.test").exists()
+        upgrade()
+
+    user.refresh_from_db()
+    assert user.email == "alone@example.test"
