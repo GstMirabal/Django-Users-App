@@ -30,12 +30,18 @@ Every S1-S2 row was reproduced again by the main session with a throwaway test.
 
 ### A-1 stop
 
-`check_remediation_chain.py` links `b95b404` to `8d64968` and `de38470` to `a8bc3ae`. Each pair is two planned units (W5 and W8, W9 and W13), not a repair of a failed fix. No patch is written until the human decides.
+`check_remediation_chain.py` links `b95b404` to `8d64968` and `de38470` to `a8bc3ae`. Each pair is two planned units (W5 and W8, W9 and W13), not a repair of a failed fix. The owner approved the re-plan (W23 to W28) and continuing despite the warning on 2026-12-29. Exit 2 of that check is expected for this range.
 
 ### Remediation notes
 
 | Gate | Round | Command | Exit |
 | :--- | :--- | :--- | :--- |
+| QA Agent (Gate 1) | 1 | `python3 .agents/scripts/check_fix_reproduces.py --range 882b896..HEAD --python venv/bin/python` | 0 |
+| QA Agent (Gate 1) | 1 | `python3 .agents/scripts/check_remediation_chain.py --range 882b896..HEAD` | 2 |
+| QA Agent (Gate 1) | 1 | `venv/bin/ruff check .` | 0 |
+| QA Agent (Gate 1) | 1 | `venv/bin/ruff format --check .` | 0 |
+| QA Agent (Gate 1) | 1 | `python3 .agents/scripts/quality_audit.py users` | 0 |
+| QA Agent (Gate 1) | 1 | `venv/bin/python -m pytest -q` | 0 |
 
 ## 🛑 Abort Criteria
 
