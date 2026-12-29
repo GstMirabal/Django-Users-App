@@ -19,7 +19,7 @@ Found by installing the app in `Django-Pro-Template`.
   when their settings module does not name it (`91445c3`).
 
 #### Added
-- A test that creates a project with the settings block of the contract.
+- A test that builds a project from the contract alone (`a3e4bbf`, `149b62f`).
 
 #### Fixed
 - With `django-axes` 8, failures of the token endpoint were stored with no
@@ -29,8 +29,13 @@ Found by installing the app in `Django-Pro-Template`.
   never applied to the login form (`91445c3`).
 - `users.W002` missed `django-axes` listed by its config path (`91445c3`).
 - The documents did not ask for the `django-axes` backend and middleware: a host
-  that followed them recorded failed logins and never refused one.
-- The README did not list `JWTAuthentication` among the host requirements.
+  that followed them recorded failed logins and never refused one (`a3e4bbf`).
+- The README did not list `JWTAuthentication` among the host requirements
+  (`600e68b`).
+- The documents gave no expiry for a lockout, a URL block that did not run in a
+  new project, no place for the receiver, and no refresh token rotation, which
+  the README promised (`149b62f`).
+- The README promised password rules that the app does not have (`149b62f`).
 
 ### Sprint #005 closeout — two-factor material, suspension and account identity
 
