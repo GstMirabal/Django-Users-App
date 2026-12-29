@@ -1,0 +1,17 @@
+{
+  "last_update": "2026-12-29",
+  "sprint_id": "005",
+  "_schema": "Entries are summary-only Knowledge Items (agents.md §4).",
+  "items": [
+    {
+      "id": "F-20261229-U501",
+      "summary": "When a lookup starts normalising a value, add a data migration for the rows already stored and test from a row stored the old way, because factories only create normalised rows.",
+      "routing_class": "host"
+    },
+    {
+      "id": "F-20261229-U502",
+      "summary": "check_remediation_chain.py counts planned units that edit each other's lines as remediation; drafted as U-005-1 in docs/audits/UPSTREAM_OUTBOX.json.",
+      "routing_class": "nucleus"
+    }
+  ]
+}
