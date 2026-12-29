@@ -102,6 +102,9 @@ Backlog derived from the Sprint #000 reverse-engineering audit and extended by f
 | P2-15 | Two-factor authentication cannot be disabled through the API. | `users` |
 | P2-16 | Migration `0012` lists only some pairs when three accounts share an address, and does not say that a named account can be soft-deleted (Q3-1, Q3-3). The contract's lockout warning omits its condition (Q3-2). | `users` |
 | P2-17 | The suite does not cover concurrent use of one code or token, nor a PostgreSQL or MySQL server. | `users` |
+| P2-18 | Registration validates the password without the user's data, so `UserAttributeSimilarityValidator` never refuses one equal to the username (H-001 N2). | `users` |
+| P2-19 | No startup check reports a missing `AXES_COOLOFF_TIME`, which makes lockouts permanent (H-001 N1). | `users` |
+| P2-20 | `USERS_CUSTOMIZATION_GUIDE.md` and `project_stack.md` describe files and a password policy that this repository does not have (H-001 P1). | docs |
 | P2-5 | Add `.npmrc` with `ignore-scripts=true` and `minimum-release-age=1440` before any JS/TS surface lands (RA-10). | root |
 
 ### Discarded by the owner in Sprint #005

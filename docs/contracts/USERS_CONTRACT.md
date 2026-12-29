@@ -35,7 +35,7 @@ Creates an account and issues a verification code.
 | :--- | :--- | :--- |
 | `email` | string | yes — unique, stored in lowercase, becomes the login identifier |
 | `username` | string | yes — unique |
-| `password` | string | yes — validated against the host's `AUTH_PASSWORD_VALIDATORS` |
+| `password` | string | yes — validated against the host's `AUTH_PASSWORD_VALIDATORS`. `UserAttributeSimilarityValidator` has no effect, because the check runs without the user's data |
 | `password_confirm` | string | yes — must equal `password` |
 | `language_code` | string | no — defaults to `en-us` |
 
@@ -105,7 +105,7 @@ Proves password possession and opens the step-up window.
 | :--- | :--- |
 | `200` | Step-up granted for `STEP_UP_WINDOW_SECONDS`. |
 | `400` | No password supplied — a client error, not a failed credential. |
-| `403` | Wrong password. |
+| `403` | Wrong password, or an account locked by `django-axes`. |
 
 Re-authentication goes through the host's authentication backend, so a lockout backend such as `django-axes` counts failed attempts here as it does on login.
 
@@ -193,17 +193,68 @@ The app is not self-contained. A host project must provide:
 | `MASTER_KEY`, `ENCRYPTION_PEPPER` | Fernet encryption and blind indexing of every stored secret. |
 | **A cache shared across workers** | TOTP anti-replay and step-up grants. On a per-process backend both silently fail under more than one worker — the request lands on a worker that never saw the earlier state. |
 | `users.urls` included | Nothing is routed otherwise. |
-| `AXES_USERNAME_FORM_FIELD = "username"` | This app logs in by email, and `django-axes` 8 defaults this to the model's `USERNAME_FIELD`. Django's own login form (`/admin/login/`, `LoginView`) names its field `username` regardless, so axes finds no matching key and stores every failed attempt as `username=None` — lockout degrades from per-account to per-IP and `AXES_RESET_ON_SUCCESS` stops matching. No exception is raised. |
+| `axes.backends.AxesStandaloneBackend` first in `AUTHENTICATION_BACKENDS` | Without it, `django-axes` records the failed logins and never refuses one. `manage.py check` reports `axes.W003`. |
+| `axes.middleware.AxesMiddleware` last in `MIDDLEWARE` | Without it, a locked login form shows its normal error page instead of answering `429`. `manage.py check` reports `axes.W002`. |
+| `AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]` | The default of `django-axes` is `["ip_address"]`: one user who fails too often locks out everyone behind the same IP. A host that wants that sets the value itself. |
+| `AXES_COOLOFF_TIME` | The default of `django-axes` is `None`: a lockout never expires. A successful token login does not clear the count either, so a few mistakes made months apart would lock an account until an administrator runs `axes_reset`. `manage.py check` does not report its absence. An attempt during the lockout starts the period again, even with the right password. |
+| `AXES_FAILURE_LIMIT` | The default is 3. The value of the block is a suggestion. |
+| `AXES_USERNAME_CALLABLE = "users.lockout.account_name"` | Django's login form (`/admin/login/`, `LoginView`) sends the address as `username`, and simplejwt sends it as `email`. Without this, the logins that `django-axes` can name depend on its version and on `AXES_USERNAME_FORM_FIELD`. The failures of the others are stored as `username=None`, so either no account is locked or all those behind one IP are. Each spelling of an address is also counted apart. No exception is raised. |
 | **A receiver for `verification_code_issued`** | The app issues verification codes and does not deliver them. Without a receiver, registration succeeds and the account can never be verified: the stored column is encrypted and never read back, so the signal carries the only readable copy. |
 | `REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"]` including `JWTAuthentication` | DRF's own default is session and basic authentication. A bearer token is simply not recognised without it, so every authenticated endpoint answers a token client `403` — including `me/reauth/`, which makes the step-up gated endpoints unreachable for exactly the clients ADR-0002 exists to serve. |
+| `ROTATE_REFRESH_TOKENS` and `BLACKLIST_AFTER_ROTATION` in `SIMPLE_JWT` | Both are off in simplejwt. Without them, a refresh token stays valid until it expires, also after it has been used. |
+
+These two blocks cover the table, except the cache and the receiver. The test suite runs a new project with exactly these blocks and the receiver of *Delivering the verification code*:
 
 ```python
+# settings.py, after the settings that `startproject` writes
+import os
+from datetime import timedelta
+
+INSTALLED_APPS += [
+    "rest_framework",
+    "rest_framework_simplejwt",
+    "rest_framework_simplejwt.token_blacklist",
+    "axes",
+    "users",
+]
+MIDDLEWARE += ["axes.middleware.AxesMiddleware"]  # has to be the last one
+AUTHENTICATION_BACKENDS = [
+    "axes.backends.AxesStandaloneBackend",  # has to be the first one
+    "django.contrib.auth.backends.ModelBackend",
+]
+AUTH_USER_MODEL = "users.User"
+
+MASTER_KEY = os.environ["MASTER_KEY"]
+ENCRYPTION_PEPPER = os.environ["ENCRYPTION_PEPPER"]
+
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "rest_framework.authentication.SessionAuthentication",
         "rest_framework_simplejwt.authentication.JWTAuthentication",
     ),
 }
+SIMPLE_JWT = {
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+}
+AXES_FAILURE_LIMIT = 5
+AXES_COOLOFF_TIME = timedelta(hours=1)
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+AXES_USERNAME_CALLABLE = "users.lockout.account_name"
+```
+
+```python
+# urls.py, instead of what `startproject` writes
+from django.contrib import admin
+from django.urls import include, path
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("api/v1/users/", include("users.urls")),
+    path("api/v1/token/", TokenObtainPairView.as_view()),
+    path("api/v1/token/refresh/", TokenRefreshView.as_view()),
+]
 ```
 
 The `sensitive` throttle rate is **not** on this list. The app supplies its own
@@ -214,7 +265,7 @@ from registration, verification and re-authentication: DRF's `ScopedRateThrottle
 raises `ImproperlyConfigured` for an unknown scope, and a reusable app should
 not fail that way because a host has not read a table.
 
-Both of the last two are checked at startup — `manage.py check` reports `users.W001` and `users.W002` — because neither raises an exception on its own.
+The receiver, `AXES_USERNAME_CALLABLE` and `AXES_LOCKOUT_PARAMETERS` are checked at startup, because none of them raises an exception on its own. `manage.py check` reports `users.W001` for the receiver, `users.W002` for `AXES_USERNAME_CALLABLE` and `users.W003` for `AXES_LOCKOUT_PARAMETERS`.
 
 ### Two-factor authentication at login
 
@@ -239,7 +290,9 @@ Saving a user with `is_suspended` set also clears `is_active`, which Django and 
 | `0011` | Deactivates the accounts already marked as suspended. |
 | `0012` | Lowercases the stored emails. It stops without changing any when two accounts differ only in letter case, and names both primary keys of each pair. |
 
-After `0012`, an account that was stored with capitals logs in with its address in lowercase. Tell those users before upgrading: on a database that compares text exactly, such as PostgreSQL or SQLite, the old spelling is refused and counts as a failed attempt. A host that prefers to accept any spelling has to lowercase the submitted address before authentication and before `django-axes` records it. Lowercasing it only in the user lookup lets an attacker spread attempts over several spellings and avoid the lockout.
+After `0012`, an account that was stored with capitals logs in with its address in lowercase. Tell those users before upgrading: on a database that compares text exactly, such as PostgreSQL or SQLite, the old spelling is refused and counts as a failed attempt. A host that prefers to accept any spelling has to lowercase the submitted address before authentication, and needs `AXES_USERNAME_CALLABLE` as *Host requirements* says. Without it, each spelling that the host accepts has its own allowance of attempts.
+
+A host that had pinned `AXES_USERNAME_FORM_FIELD` can leave it, and adds the other axes settings of *Host requirements*. `users.W002` and `users.W003` report only `AXES_USERNAME_CALLABLE` and `AXES_LOCKOUT_PARAMETERS`.
 
 Recovery codes issued by 2.x were never stored and cannot be redeemed. Those users have to enrol again.
 
@@ -269,7 +322,12 @@ This is not enforced by a system check. A host may route these through the root 
 
 ### Delivering the verification code
 
+Put the receiver in an app of the project, called `accounts` in this example, and
+import it when the app loads. A receiver in a file that nothing imports is never
+connected.
+
 ```python
+# accounts/receivers.py
 from django.core.mail import send_mail
 from django.dispatch import receiver
 
@@ -285,6 +343,24 @@ def deliver_verification_code(sender, user, code, expires_at, **kwargs):
         recipient_list=[user.email],
     )
 ```
+
+```python
+# accounts/apps.py
+from django.apps import AppConfig
+
+
+class AccountsConfig(AppConfig):
+    name = "accounts"
+
+    def ready(self):
+        from . import receivers  # noqa: F401
+```
+
+Add `"accounts"` to `INSTALLED_APPS`, and configure how the project sends mail.
+An error raised by the receiver makes registration answer `500` and stores no
+user. A new Django 5.2 project tries a mail server on `localhost`; for
+development, `EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"`
+prints the message instead.
 
 Email is one option. The signal exists because this app cannot know whether a
 given project reaches its users by mail, SMS, push or a provider API, and

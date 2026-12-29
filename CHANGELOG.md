@@ -8,6 +8,38 @@ Format: [Keep a Changelog](https://keepachangelog.com/) · Versioning: [SemVer](
 
 ## [Unreleased]
 
+### Hotfix H-001 — failed logins counted per account
+
+Found by installing the app in `Django-Pro-Template`.
+
+#### Changed
+- Hosts have to add `AXES_USERNAME_CALLABLE = "users.lockout.account_name"`.
+  `users.W002` is reported until they do (`8716760`).
+- Hosts have to set `AXES_LOCKOUT_PARAMETERS`. The new `users.W003` is reported
+  when their settings module does not name it (`91445c3`).
+- Hosts have to compare their settings with the block under *Host requirements*
+  in `docs/contracts/USERS_CONTRACT.md`. It also has the `django-axes` backend,
+  middleware and expiry, and the rotation of refresh tokens (`149b62f`).
+
+#### Added
+- A test that builds a project from the contract alone (`a3e4bbf`, `149b62f`).
+
+#### Fixed
+- With `django-axes` 8, failures of the token endpoint were stored with no
+  username, so one user could lock out everyone behind the same IP (`8716760`).
+- Each spelling of an address had its own allowance of attempts (`8716760`).
+- With a custom `AXES_USERNAME_FORM_FIELD`, a lockout that counts by username
+  never applied to the login form (`91445c3`).
+- `users.W002` missed `django-axes` listed by its config path (`91445c3`).
+- The documents did not ask for the `django-axes` backend and middleware: a host
+  that followed them recorded failed logins and never refused one (`a3e4bbf`).
+- The README did not list `JWTAuthentication` among the host requirements
+  (`600e68b`).
+- The documents gave no expiry for a lockout, a URL block that did not run in a
+  new project, no place for the receiver, and no refresh token rotation, which
+  the README promised (`149b62f`).
+- The README promised password rules that the app does not have (`149b62f`).
+
 ### Sprint #005 closeout — two-factor material, suspension and account identity
 
 An audit of the dependencies and of the code. Four changes are breaking, so the

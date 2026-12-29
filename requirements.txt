@@ -25,13 +25,10 @@ Django>=5.2.20,<7.0
 djangorestframework>=3.18.2
 djangorestframework-simplejwt>=5.5.1
 
-# Floor raised past 7.x deliberately. Up to 6.5.1 the AXES_USERNAME_FORM_FIELD
-# default was the literal "username"; from 8.x it is derived from the user
-# model's USERNAME_FIELD. Because this app logs in by email, a host on the new
-# default silently records every failed admin/LoginView attempt as
-# `username=None` — see "Host requirements" in docs/contracts/USERS_CONTRACT.md.
-# Supporting both defaults at once would mean the requirement is conditional on
-# a version the host chooses, which is precisely the ambiguity worth removing.
+# Floor raised past 7.x deliberately: the default of AXES_USERNAME_FORM_FIELD
+# changed in 8.x, and supporting both would double the cases to test. The app
+# reads that setting and does not depend on its value. The suite runs on 8.3.0
+# and on the latest release.
 django-axes>=8.3
 
 # Fernet encryption and HMAC blind indexing of every stored secret. The floor

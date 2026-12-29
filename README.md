@@ -77,8 +77,9 @@ is the scaffold it is developed against.
     with an append-only audit trail.
 *   **Brute-force protection** — `django-axes` lockout that covers
     re-authentication, not only login.
-*   **Password strength** — a 12-character minimum, complexity rules, and
-    rejection of passwords found in public breach corpora.
+*   **Password validation** — registration applies the
+    `AUTH_PASSWORD_VALIDATORS` of your project, except the one that compares the
+    password with the user's data. The app adds none of its own.
 
 Nine endpoints, each one specified in
 [`USERS_CONTRACT.md`](docs/contracts/USERS_CONTRACT.md) with its fields, status
@@ -119,37 +120,73 @@ driver, web server and static-file handling stay your project's choice.
 ### 2. Declare it
 
 ```python
-INSTALLED_APPS = [
-    # ...
+# settings.py, after the settings that `startproject` writes
+import os
+from datetime import timedelta
+
+INSTALLED_APPS += [
     "rest_framework",
     "rest_framework_simplejwt",
     "rest_framework_simplejwt.token_blacklist",
     "axes",
     "users",
 ]
-
+MIDDLEWARE += ["axes.middleware.AxesMiddleware"]  # has to be the last one
+AUTHENTICATION_BACKENDS = [
+    "axes.backends.AxesStandaloneBackend",  # has to be the first one
+    "django.contrib.auth.backends.ModelBackend",
+]
 AUTH_USER_MODEL = "users.User"
+
+MASTER_KEY = os.environ["MASTER_KEY"]
+ENCRYPTION_PEPPER = os.environ["ENCRYPTION_PEPPER"]
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": (
+        "rest_framework.authentication.SessionAuthentication",
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ),
+}
+SIMPLE_JWT = {
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+}
+AXES_FAILURE_LIMIT = 5
+AXES_COOLOFF_TIME = timedelta(hours=1)
+AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]
+AXES_USERNAME_CALLABLE = "users.lockout.account_name"
 ```
 
 ```python
-# urls.py
+# urls.py, instead of what `startproject` writes
+from django.contrib import admin
+from django.urls import include, path
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+
 urlpatterns = [
+    path("admin/", admin.site.urls),
     path("api/v1/users/", include("users.urls")),
+    path("api/v1/token/", TokenObtainPairView.as_view()),
+    path("api/v1/token/refresh/", TokenRefreshView.as_view()),
 ]
 ```
 
+The two token endpoints come from simplejwt. They do not ask for the second
+factor: see *Two-factor authentication at login* in the contract.
+
 ### 3. Provide what it needs
 
-Five requirements, listed in full under *Host requirements* in the
-[contract](docs/contracts/USERS_CONTRACT.md):
+The block above needs three things that only your project has:
 
-| Setting | Why |
+| What | Why |
 | :--- | :--- |
-| `MASTER_KEY` | Fernet key encrypting all personal data. |
-| `ENCRYPTION_PEPPER` | Keys the blind indexes that keep encrypted fields searchable. |
+| `MASTER_KEY` and `ENCRYPTION_PEPPER` in the environment | They encrypt all personal data and keep the encrypted fields searchable. |
 | A cache **shared across workers** | TOTP anti-replay and step-up grants. On a per-process backend both fail silently under more than one worker. |
-| `AXES_USERNAME_FORM_FIELD = "username"` | This app logs in by email; without this, `django-axes` records failed logins against nobody and lockout degrades from per-account to per-IP. |
-| A receiver for `verification_code_issued` | The app issues verification codes and does not send them. Without a receiver, an account can never be verified. |
+| A receiver for `verification_code_issued` | The app issues verification codes and does not send them. Without a receiver, an account can never be verified. *Delivering the verification code* in the contract has one to copy. |
+
+The reason for each setting is under *Host requirements* in the
+[contract](docs/contracts/USERS_CONTRACT.md). `manage.py check` does not report
+every omission: without `AXES_COOLOFF_TIME`, for example, it says nothing.
 
 The contract also lists the commands that generate the two keys, and what
 rotating them costs.
@@ -171,7 +208,7 @@ database or cache service is needed.
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements-dev.txt
 
-pytest -q          # 60 tests, in-RAM SQLite
+pytest -q          # in-RAM SQLite
 ruff check .
 ```
 

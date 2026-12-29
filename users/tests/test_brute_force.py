@@ -7,22 +7,22 @@ in `AUTHENTICATION_BACKENDS` and only counts attempts routed through it, so this
 endpoint — a password oracle available to anyone holding a valid token — sat
 entirely outside lockout, limited only by the 5/min throttle.
 
-Django's own `AuthenticationForm` (admin login, `LoginView`) reaches axes with
-credentials keyed `username`, while axes looks up whatever
-`AXES_USERNAME_FORM_FIELD` holds. That default changed under us: axes 6.5.1
-uses the literal `"username"`, axes 8.3.1 derives it from
-`get_user_model().USERNAME_FIELD` — `email` for this app. Both were read from
-the installed packages, not from the changelog. On axes 8 the keys no longer
-meet and attempts are stored with `username=None`, so the host must pin the
-setting. Nothing raises either way, which is what makes it worth a test.
+A login view reaches axes with the address under a key of its own choosing:
+`username` from Django's `AuthenticationForm`, `email` from simplejwt. Without
+`AXES_USERNAME_CALLABLE`, which of them axes can name depends on its version and
+on `AXES_USERNAME_FORM_FIELD`. Nothing raises, which is what makes it worth a
+test, and worth running on both versions.
 """
 
 import pytest
 from axes.models import AccessAttempt
+from django.conf import settings
 from django.core.cache import cache
 from django.test import Client
 from rest_framework import status
+from rest_framework.test import APIRequestFactory
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .factories import DEFAULT_PASSWORD, VerifiedUserFactory
 
@@ -97,7 +97,7 @@ def test_django_login_form_failures_are_recorded_against_the_account() -> None:
     recorded = list(AccessAttempt.objects.values_list("username", flat=True))
     assert recorded == [user.email], (
         f"Axes stored {recorded} instead of ['{user.email}']; the host is "
-        "missing AXES_USERNAME_FORM_FIELD = 'username' and brute-force "
+        "missing AXES_USERNAME_CALLABLE and brute-force "
         "protection has degraded from per-account to per-IP"
     )
 
@@ -112,3 +112,57 @@ def test_missing_password_is_a_bad_request() -> None:
 
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     assert not AccessAttempt.objects.exists()
+
+
+def _token_login(email: str, password: str) -> int:
+    """Logs in as simplejwt does, whatever URL the host gives that view."""
+    request = APIRequestFactory().post(
+        "/token/", {"email": email, "password": password}, format="json"
+    )
+    return TokenObtainPairView.as_view()(request).status_code
+
+
+@pytest.mark.django_db
+def test_token_login_failures_lock_only_their_own_account() -> None:
+    """Every account shared one counter per IP, so one could lock out all."""
+    target, neighbour = VerifiedUserFactory(), VerifiedUserFactory()
+
+    for _ in range(settings.AXES_FAILURE_LIMIT):
+        _token_login(target.email, "wrong-password")
+
+    assert set(AccessAttempt.objects.values_list("username", flat=True)) == {target.email}
+    assert _token_login(target.email, DEFAULT_PASSWORD) == status.HTTP_401_UNAUTHORIZED
+    assert _token_login(neighbour.email, DEFAULT_PASSWORD) == status.HTTP_200_OK
+
+
+@pytest.mark.django_db
+def test_both_logins_and_every_spelling_share_one_allowance() -> None:
+    """Otherwise switching login or letter case would renew the attempts."""
+    user = VerifiedUserFactory()
+    client = Client()
+
+    for attempt in range(settings.AXES_FAILURE_LIMIT):
+        if attempt % 2:
+            _token_login(user.email.upper(), "wrong-password")
+        else:
+            client.post("/admin/login/", {"username": user.email.title(), "password": "wrong"})
+
+    assert set(AccessAttempt.objects.values_list("username", flat=True)) == {user.email}
+    assert _token_login(user.email, DEFAULT_PASSWORD) == status.HTTP_401_UNAUTHORIZED
+
+
+@pytest.mark.parametrize("form_field", ["username", "email", "login"])
+@pytest.mark.django_db
+def test_lockout_holds_for_any_axes_form_field(settings, form_field: str) -> None:
+    """Axes looks the account up under this key, so it must find the same name."""
+    settings.AXES_USERNAME_FORM_FIELD = form_field
+    user = VerifiedUserFactory(is_staff=True)
+
+    def log_in(password: str) -> int:
+        data = {"username": user.email, "password": password}
+        return Client().post("/admin/login/", data).status_code
+
+    for _ in range(settings.AXES_FAILURE_LIMIT):
+        log_in("wrong-password")
+
+    assert log_in(DEFAULT_PASSWORD) == status.HTTP_429_TOO_MANY_REQUESTS
