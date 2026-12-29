@@ -4,7 +4,7 @@ import pytest
 from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
-from users.models import UserSecret
+from users.models import UserSecret, UserSecretAudit
 from users.services import VerificationService
 from users.tests.factories import UserFactory
 
@@ -63,3 +63,30 @@ def test_migration_encrypts_existing_secrets_and_reverses() -> None:
         assert old.objects.get(user_id=user.pk).otp_secret_key == LEGACY_SECRET
     finally:
         MigrationExecutor(connection).migrate(latest)
+
+
+@pytest.mark.django_db
+def test_consume_recovery_code_accepts_each_code_once() -> None:
+    """Every issued code works exactly once, in any letter case."""
+    user = UserFactory()
+    codes = VerificationService.setup_2fa(user)["recovery_codes"]
+
+    for code in codes:
+        assert VerificationService.consume_recovery_code(user, f" {code.lower()} ") is True
+        user.secrets.save()
+        assert VerificationService.consume_recovery_code(user, code) is False
+
+    assert UserSecretAudit.objects.filter(user=user, action_type="CONSUME").count() == len(codes)
+    assert UserSecret.objects.get(user=user).otp_recovery_codes_encrypted is None
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("code", ["", "   ", "WRONG", "ñññ"])
+@pytest.mark.parametrize("enrolled", [True, False])
+def test_consume_recovery_code_rejects_anything_else(code: str, enrolled: bool) -> None:
+    """An empty vault must not accept an empty code."""
+    user = UserFactory()
+    if enrolled:
+        VerificationService.setup_2fa(user)
+
+    assert VerificationService.consume_recovery_code(user, code) is False

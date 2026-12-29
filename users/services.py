@@ -7,7 +7,9 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, TypedDict
 
 import pyotp
+from django.apps import apps
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.utils import timezone
 
 from .defaults import two_factor_issuer_name, verification_otp_ttl_minutes
@@ -136,8 +138,6 @@ class VerificationService:
             field (str): Which secret field the event concerns.
             action (str): Short action verb.
         """
-        from django.apps import apps
-
         audit_model = apps.get_model("users", "UserSecretAudit")
         audit_model.objects.create(user=user, field_affected=field, action_type=action)
 
@@ -195,3 +195,43 @@ class VerificationService:
             cache.set(cache_key, True, timeout=60)
 
         return is_valid
+
+    @staticmethod
+    def consume_recovery_code(user: User, code: str) -> bool:
+        """Redeems a recovery code, which stops working once accepted.
+
+        No endpoint calls this. Asking for a second factor at login belongs to
+        the host project, which calls this method when the user has lost the
+        authenticator (ADR-0006).
+
+        Args:
+            user (User): The account presenting the code.
+            code (str): The code supplied by the caller. Case and surrounding
+                whitespace are ignored.
+
+        Returns:
+            bool: True when the code was valid and has now been spent.
+        """
+        candidate = code.strip().upper().encode()
+
+        # The row lock stops two concurrent requests from spending one code.
+        with transaction.atomic():
+            vault = apps.get_model("users", "UserSecret").objects.select_for_update().get(user=user)
+            codes = (vault.get_sensitive_data("otp_recovery_codes") or "").split(",")
+            remaining = [
+                stored
+                for stored in codes
+                if not secrets_module.compare_digest(stored.encode(), candidate)
+            ]
+            if not candidate or len(remaining) == len(codes):
+                logger.warning("Invalid recovery code presented for user %s", user.pk)
+                return False
+
+            vault.set_sensitive_data("otp_recovery_codes", ",".join(remaining) or None)
+            vault.save(update_fields=["otp_recovery_codes_encrypted", "updated_at"])
+            VerificationService._audit(user, "otp_recovery_codes", "CONSUME")
+
+        # Without this, a later save() of the caller's cached vault would
+        # restore the spent code.
+        user.secrets.refresh_from_db(fields=["otp_recovery_codes_encrypted"])
+        return True
