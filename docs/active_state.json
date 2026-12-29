@@ -9,8 +9,8 @@
   },
   "current_sprint": {
     "id": 5,
-    "last_audit_sprint": 4,
-    "last_audit_commit_sha": "b7bb710",
+    "last_audit_sprint": 5,
+    "last_audit_commit_sha": "cb19a27",
     "status": "OPEN",
     "layer": "backend",
     "app": "users",
