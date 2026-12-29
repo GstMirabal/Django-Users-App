@@ -97,7 +97,7 @@ python manage.py makemigrations users && python manage.py migrate
 
 **Remove**: `otp_secret_encrypted`, `otp_recovery_codes_encrypted`, `User.two_factor_enabled`, the `setup_2fa` / `activate_2fa` actions, and `pyotp` from `requirements.txt`.
 
-**Breaks**: `VerificationService.setup_2fa` and `verify_2fa`, the `has_two_factor` admin indicator, `UserAdmin` fieldsets, and `anonymize`.
+**Breaks**: `VerificationService.setup_2fa`, `verify_2fa` and `consume_recovery_code`, the `has_two_factor` admin indicator, `UserAdmin` fieldsets, and `anonymize`.
 
 **Think first**: this is the single largest security feature in the template. Removing it to reduce surface area is a real trade, not a cleanup.
 

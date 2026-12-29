@@ -65,7 +65,7 @@
   },
   "stack": {
     "language": "Python 3.13",
-    "framework": "Django 5.2 LTS to 6.0 (verified at both ends)",
+    "framework": "Django 5.2 LTS to 6.1 (verified at both ends)",
     "api": "Django REST Framework",
     "database": "host's choice; the suite runs on in-RAM SQLite",
     "auth": "SimpleJWT + django-axes",
