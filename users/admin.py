@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
+from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
 from .models import User, UserProfile, UserSecret
@@ -56,11 +57,65 @@ class UserSecretInline(admin.StackedInline):
         return bool(obj.otp_secret_encrypted)
 
 
+class UniqueIdentityFormMixin:
+    """Rejects an email or username that any stored account already holds."""
+
+    def clean_email(self) -> str:
+        """Returns the address in lowercase, or rejects it when taken."""
+        return self._require_unused("email", self.cleaned_data["email"].lower())
+
+    def clean_username(self) -> str | None:
+        """Returns the username, or rejects it when taken."""
+        inherited = getattr(super(), "clean_username", None)
+        username = inherited() if inherited else self.cleaned_data["username"]
+        # Django's own check returns None after reporting a duplicate.
+        return username and self._require_unused("username", username)
+
+    def _require_unused(self, field: str, value: str) -> str:
+        """Rejects a value another account holds, deleted accounts included.
+
+        Args:
+            field (str): The model field being checked.
+            value (str): The value to look for.
+
+        Returns:
+            str: The same value.
+
+        Raises:
+            ValidationError: When another account holds it.
+        """
+        if User.audit_objects.identity_taken(field, value, exclude_pk=self.instance.pk):
+            raise ValidationError(_("This value is already in use."), code="unique")
+        return value
+
+
+class UserChangeForm(UniqueIdentityFormMixin, BaseUserAdmin.form):
+    """Django's change form, checked against every stored account."""
+
+
+class UserAddForm(UniqueIdentityFormMixin, BaseUserAdmin.add_form):
+    """Django's creation form, checked against every stored account."""
+
+
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
     """Hardened central administration for user accounts."""
 
+    form = UserChangeForm
+    add_form = UserAddForm
     inlines = (UserProfileInline, UserSecretInline)
+
+    # Django's default omits the email, which is the login identifier here, so
+    # the account was created with an empty one.
+    add_fieldsets = (
+        (
+            None,
+            {
+                "classes": ("wide",),
+                "fields": ("email", "username", "usable_password", "password1", "password2"),
+            },
+        ),
+    )
 
     list_display = (
         "email",
@@ -122,6 +177,14 @@ class UserAdmin(BaseUserAdmin):
         "failed_login_attempts",
         "password_changed_at",
     )
+
+    def get_inlines(self, request, obj):
+        """Hides the inlines until the account exists.
+
+        The `post_save` receiver creates both rows, so submitting a profile
+        with the new account inserted it twice and failed.
+        """
+        return self.inlines if obj else ()
 
     def get_role(self, obj):
         return obj.profile.role if hasattr(obj, "profile") else "-"

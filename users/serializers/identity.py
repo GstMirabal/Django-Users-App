@@ -52,7 +52,6 @@ class UniqueIdentityMixin:
             serializers.ValidationError: When another account holds it.
         """
         current: Any = getattr(self.instance, "pk", None)
-        holders = get_user_model().audit_objects.filter(**{field: value})
-        if holders.exclude(pk=current).exists():
+        if get_user_model().audit_objects.identity_taken(field, value, exclude_pk=current):
             raise serializers.ValidationError(_("This value is already in use."), code="unique")
         return value

@@ -12,7 +12,7 @@ from django.urls import reverse
 
 from users.models import User
 
-from .factories import StaffUserFactory, UserFactory
+from .factories import DEFAULT_PASSWORD, StaffUserFactory, UserFactory
 
 
 @pytest.fixture
@@ -129,3 +129,56 @@ def test_admin_stores_the_email_in_lowercase() -> None:
 
     assert form.is_valid(), form.errors
     assert form.save().email == "mixed@example.test"
+
+
+def _add_payload(**overrides: str) -> dict[str, str]:
+    """Builds a submission of the user creation page."""
+    return {
+        "email": "New@example.test",
+        "username": "newcomer",
+        "usable_password": "true",
+        "password1": DEFAULT_PASSWORD,
+        "password2": DEFAULT_PASSWORD,
+        # Sent by a page that shows the profile inline; ignored otherwise.
+        "profile-TOTAL_FORMS": "1",
+        "profile-INITIAL_FORMS": "0",
+        "profile-0-role": "premium",
+        "profile-0-timezone": "UTC",
+        "profile-0-preferred_currency": "USD",
+        "profile-0-language_code": "en-us",
+        "secrets-TOTAL_FORMS": "0",
+        "secrets-INITIAL_FORMS": "0",
+        **overrides,
+    }
+
+
+@pytest.mark.django_db
+def test_admin_creates_a_user_with_an_email(staff_client) -> None:
+    """The page never asked for the login identifier and stored it empty."""
+    staff_client.raise_request_exception = False
+
+    response = staff_client.post(reverse("admin:users_user_add"), _add_payload())
+
+    assert response.status_code == 302
+    created = User.objects.get(username="newcomer")
+    assert created.email == "new@example.test"
+    assert created.check_password(DEFAULT_PASSWORD)
+    assert created.profile and created.secrets
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("field", ["email", "username"])
+def test_admin_rejects_the_identity_of_a_deleted_account(staff_client, field: str) -> None:
+    """Neither form saw soft-deleted rows, so the save hit the constraint."""
+    holder, edited = UserFactory(), UserFactory()
+    User.objects.filter(pk=holder.pk).delete()
+    taken = getattr(holder, field)
+
+    added = staff_client.post(reverse("admin:users_user_add"), _add_payload(**{field: taken}))
+    assert field in added.context["adminform"].form.errors
+
+    url = reverse("admin:users_user_change", args=[edited.pk])
+    form = staff_client.get(url).context["adminform"].form
+    data = {name: value for name, value in form.initial.items() if value} | {field: taken}
+    changed = type(form)(data=data, instance=edited)
+    assert list(changed.errors) == [field]

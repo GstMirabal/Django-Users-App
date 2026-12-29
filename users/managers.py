@@ -316,3 +316,20 @@ class AuditManager(models.Manager):
     def get_queryset(self) -> QuerySet:
         """Returns the full QuerySet without visibility filters."""
         return AuditQuerySet(self.model, using=self._db)
+
+    def identity_taken(self, field: str, value: str, exclude_pk: Any = None) -> bool:
+        """Reports whether any stored account holds an email or username.
+
+        The database constraint covers soft-deleted rows, which the default
+        manager hides, so a check through that manager lets a duplicate reach
+        the constraint and fail there.
+
+        Args:
+            field (str): Either `"email"` or `"username"`.
+            value (str): The value to look for.
+            exclude_pk (Any): The account being edited, if any.
+
+        Returns:
+            bool: True when another account holds the value.
+        """
+        return self.get_queryset().filter(**{field: value}).exclude(pk=exclude_pk).exists()
