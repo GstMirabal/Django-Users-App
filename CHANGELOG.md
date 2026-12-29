@@ -17,6 +17,9 @@ Found by installing the app in `Django-Pro-Template`.
   `users.W002` is reported until they do (`8716760`).
 - Hosts have to set `AXES_LOCKOUT_PARAMETERS`. The new `users.W003` is reported
   when their settings module does not name it (`91445c3`).
+- Hosts have to compare their settings with the block under *Host requirements*
+  in `docs/contracts/USERS_CONTRACT.md`. It also has the `django-axes` backend,
+  middleware and expiry, and the rotation of refresh tokens (`149b62f`).
 
 #### Added
 - A test that builds a project from the contract alone (`a3e4bbf`, `149b62f`).

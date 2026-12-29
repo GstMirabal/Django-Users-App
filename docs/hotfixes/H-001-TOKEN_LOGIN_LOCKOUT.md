@@ -2,7 +2,7 @@
 
 **File**: `docs/hotfixes/H-001-TOKEN_LOGIN_LOCKOUT.md` (RA-03)
 **Severity**: `HIGH`
-**Detected**: 2026-12-29 · **Resolved**: pending
+**Detected**: 2026-12-29 · **Resolved**: 2026-12-29
 
 ---
 
@@ -48,7 +48,9 @@ Branch/commit: `hotfix/H-001` → `8716760`, and `91445c3` after the review.
 | Suite inside `Django-Pro-Template` 0.2.1, Django 6.0.11, axes 8.3.1 | 172 passed, 21 of them from the template |
 | Six failures on one account, then a login of another from the same IP, in the template | Refused before the fix, accepted after it |
 
-Not verified: PostgreSQL, Redis and a web server over the network.
+Not verified: PostgreSQL, Redis, a mail server and a web server over the network.
+
+The fourth review found no blocking defect. Its sentences to correct are corrected in the documents. Its three findings about code and older documents are P2-18 to P2-20 in the global roadmap.
 
 ## 5. Rule Amendment Check
 

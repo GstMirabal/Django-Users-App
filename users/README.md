@@ -85,7 +85,8 @@ urlpatterns = [
 The project also has to supply a cache shared across workers and a receiver for
 `verification_code_issued`. Each requirement is explained, with the reason it
 cannot be defaulted, in [`USERS_CONTRACT.md`](https://github.com/GstMirabal/Django-Users-App/blob/main/docs/contracts/USERS_CONTRACT.md).
-`manage.py check` reports a missing receiver and incomplete lockout settings.
+`manage.py check` does not report every omission: without `AXES_COOLOFF_TIME`,
+for example, it says nothing.
 
 ## What the vault stores
 

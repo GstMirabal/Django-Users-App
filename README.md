@@ -78,7 +78,8 @@ is the scaffold it is developed against.
 *   **Brute-force protection** — `django-axes` lockout that covers
     re-authentication, not only login.
 *   **Password validation** — registration applies the
-    `AUTH_PASSWORD_VALIDATORS` of your project. The app adds none of its own.
+    `AUTH_PASSWORD_VALIDATORS` of your project, except the one that compares the
+    password with the user's data. The app adds none of its own.
 
 Nine endpoints, each one specified in
 [`USERS_CONTRACT.md`](docs/contracts/USERS_CONTRACT.md) with its fields, status
@@ -184,8 +185,8 @@ The block above needs three things that only your project has:
 | A receiver for `verification_code_issued` | The app issues verification codes and does not send them. Without a receiver, an account can never be verified. *Delivering the verification code* in the contract has one to copy. |
 
 The reason for each setting is under *Host requirements* in the
-[contract](docs/contracts/USERS_CONTRACT.md). `manage.py check` reports a missing
-receiver and incomplete lockout settings.
+[contract](docs/contracts/USERS_CONTRACT.md). `manage.py check` does not report
+every omission: without `AXES_COOLOFF_TIME`, for example, it says nothing.
 
 The contract also lists the commands that generate the two keys, and what
 rotating them costs.

@@ -35,7 +35,7 @@ Creates an account and issues a verification code.
 | :--- | :--- | :--- |
 | `email` | string | yes — unique, stored in lowercase, becomes the login identifier |
 | `username` | string | yes — unique |
-| `password` | string | yes — validated against the host's `AUTH_PASSWORD_VALIDATORS` |
+| `password` | string | yes — validated against the host's `AUTH_PASSWORD_VALIDATORS`. `UserAttributeSimilarityValidator` has no effect, because the check runs without the user's data |
 | `password_confirm` | string | yes — must equal `password` |
 | `language_code` | string | no — defaults to `en-us` |
 
@@ -105,7 +105,7 @@ Proves password possession and opens the step-up window.
 | :--- | :--- |
 | `200` | Step-up granted for `STEP_UP_WINDOW_SECONDS`. |
 | `400` | No password supplied — a client error, not a failed credential. |
-| `403` | Wrong password. |
+| `403` | Wrong password, or an account locked by `django-axes`. |
 
 Re-authentication goes through the host's authentication backend, so a lockout backend such as `django-axes` counts failed attempts here as it does on login.
 
@@ -196,7 +196,7 @@ The app is not self-contained. A host project must provide:
 | `axes.backends.AxesStandaloneBackend` first in `AUTHENTICATION_BACKENDS` | Without it, `django-axes` records the failed logins and never refuses one. `manage.py check` reports `axes.W003`. |
 | `axes.middleware.AxesMiddleware` last in `MIDDLEWARE` | Without it, a locked login form shows its normal error page instead of answering `429`. `manage.py check` reports `axes.W002`. |
 | `AXES_LOCKOUT_PARAMETERS = [["username", "ip_address"]]` | The default of `django-axes` is `["ip_address"]`: one user who fails too often locks out everyone behind the same IP. A host that wants that sets the value itself. |
-| `AXES_COOLOFF_TIME` | The default of `django-axes` is `None`: a lockout never expires. A successful token login does not clear the count either, so a few mistakes made months apart would lock an account until an administrator runs `axes_reset`. |
+| `AXES_COOLOFF_TIME` | The default of `django-axes` is `None`: a lockout never expires. A successful token login does not clear the count either, so a few mistakes made months apart would lock an account until an administrator runs `axes_reset`. `manage.py check` does not report its absence. An attempt during the lockout starts the period again, even with the right password. |
 | `AXES_FAILURE_LIMIT` | The default is 3. The value of the block is a suggestion. |
 | `AXES_USERNAME_CALLABLE = "users.lockout.account_name"` | Django's login form (`/admin/login/`, `LoginView`) sends the address as `username`, and simplejwt sends it as `email`. Without this, the logins that `django-axes` can name depend on its version and on `AXES_USERNAME_FORM_FIELD`. The failures of the others are stored as `username=None`, so either no account is locked or all those behind one IP are. Each spelling of an address is also counted apart. No exception is raised. |
 | **A receiver for `verification_code_issued`** | The app issues verification codes and does not deliver them. Without a receiver, registration succeeds and the account can never be verified: the stored column is encrypted and never read back, so the signal carries the only readable copy. |
@@ -292,7 +292,7 @@ Saving a user with `is_suspended` set also clears `is_active`, which Django and 
 
 After `0012`, an account that was stored with capitals logs in with its address in lowercase. Tell those users before upgrading: on a database that compares text exactly, such as PostgreSQL or SQLite, the old spelling is refused and counts as a failed attempt. A host that prefers to accept any spelling has to lowercase the submitted address before authentication, and needs `AXES_USERNAME_CALLABLE` as *Host requirements* says. Without it, each spelling that the host accepts has its own allowance of attempts.
 
-A host that had pinned `AXES_USERNAME_FORM_FIELD` can leave it, and adds the other axes settings of *Host requirements*. `users.W002` and `users.W003` are reported until it does.
+A host that had pinned `AXES_USERNAME_FORM_FIELD` can leave it, and adds the other axes settings of *Host requirements*. `users.W002` and `users.W003` report only `AXES_USERNAME_CALLABLE` and `AXES_LOCKOUT_PARAMETERS`.
 
 Recovery codes issued by 2.x were never stored and cannot be redeemed. Those users have to enrol again.
 
@@ -356,7 +356,11 @@ class AccountsConfig(AppConfig):
         from . import receivers  # noqa: F401
 ```
 
-Add `"accounts"` to `INSTALLED_APPS`.
+Add `"accounts"` to `INSTALLED_APPS`, and configure how the project sends mail.
+An error raised by the receiver makes registration answer `500` and stores no
+user. A new Django 5.2 project tries a mail server on `localhost`; for
+development, `EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"`
+prints the message instead.
 
 Email is one option. The signal exists because this app cannot know whether a
 given project reaches its users by mail, SMS, push or a provider API, and
