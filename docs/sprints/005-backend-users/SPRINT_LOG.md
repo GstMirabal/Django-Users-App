@@ -13,6 +13,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | QA Agent (Gate 1) | 1 | REJECTED | charter | S1 | Range `882b896..252d32a`. `check_fix_reproduces.py` exit 0, `check_remediation_chain.py` exit 2 (2 chains, A-1 stop), `ruff` exit 0, 117 tests pass. Findings Q1-1 to Q1-8. Severity assigned without reading the scale, which the gate could not open. |
 | QA Agent (Gate 1) | 2 | REJECTED | charter | S2 | remediation-regression: both S2 come from W23. Range `882b896..9b7bd04`. Q1-1 to Q1-8 resolved. `check_fix_reproduces.py` exit 0 (16 fixes), 128 tests pass, chain check exit 2 as approved. New: Q2-1, Q2-2, Q2-3. |
+| QA Agent (Gate 1) | 3 | RECORD | testifying | S3 | Range `882b896..e2a9f5a`. Q2-1 to Q2-3 resolved. `check_fix_reproduces.py` exit 0 (17 fixes), 129 tests pass, chain check exit 2 (3 chains). Three S3 notes, Q3-1 to Q3-3, none needs a patch. |
 
 ### Gate findings
 
@@ -39,6 +40,16 @@ Q2-1 is closed by documentation, not by a case-insensitive login. A throwaway te
 `check_remediation_chain.py` links `b95b404` to `8d64968` and `de38470` to `a8bc3ae`. Each pair is two planned units (W5 and W8, W9 and W13), not a repair of a failed fix. The owner approved the re-plan (W23 to W28) and continuing despite the warning on 2026-12-29. Exit 2 of that check is expected for this range.
 
 After round 2 the check reports a third chain, `f81f83e` to `6746c8a`. This one is a repair of a failed fix: migration `0012` had a defect that QA found. The owner's approval of 2026-12-29 described the first two chains only, so it does not cover this one. The repair was committed before the check was run again. No further `fix(` patch is written in this sprint without a new decision by the owner.
+
+On 2026-12-29 the owner accepted `6746c8a` as it stands. The acceptance covers that commit, not later patches.
+
+### Notes from QA round 3 (S3, recorded only)
+
+| ID | File:line | Note |
+| :--- | :--- | :--- |
+| Q3-1 | `users/migrations/0012_lowercase_stored_emails.py:23` | With three accounts on one address, two of the three pairs are listed, so resolving them can take a second run |
+| Q3-2 | `docs/contracts/USERS_CONTRACT.md:242` | The lockout warning holds when the `django-axes` key includes the username, a condition the text omits |
+| Q3-3 | `users/migrations/0012_lowercase_stored_emails.py:29` | A named account can be soft-deleted, and the message does not say to look it up with `User.audit_objects` |
 
 ### Remediation notes
 
