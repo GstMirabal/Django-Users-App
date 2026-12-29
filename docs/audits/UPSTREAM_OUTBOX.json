@@ -11,7 +11,7 @@
       "nucleus_artifact": "scripts/check_remediation_chain.py",
       "proposed_change": "Let a fix commit name its unit in a trailer, for example Unit: T-02. Skip a link when both commits name different units and the task_scope.md of the sprint already listed both at the parent of the first fix commit of the range. Reading the plan at that point means a unit added after a rejection still counts. A commit without the trailer keeps the current behaviour. State the same exception in the A-1 definition of rules/qa_and_testing.md section 4.",
       "pin": "v4.46.0",
-      "genericized": false,
+      "genericized": true,
       "channel": "A",
       "recurs": null,
       "status": "drafted"
