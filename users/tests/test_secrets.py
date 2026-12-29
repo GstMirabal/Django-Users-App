@@ -93,6 +93,27 @@ class TestVaultWrites:
         )
         assert {"dni", "date_of_birth"} <= audited
 
+    def test_repeated_dni_is_a_client_error(self, stepped_up) -> None:
+        """The unique blind index turned a repeated value into a 500."""
+        client, user, headers = stepped_up
+        other = VerifiedUserFactory().secrets
+        other.set_sensitive_data("dni", "12345678Z")
+        other.save()
+        client.raise_request_exception = False
+
+        def write(dni: str) -> int:
+            return client.patch(
+                SECRETS_URL, {"dni": dni}, content_type="application/json", **headers
+            ).status_code
+
+        assert write("12345678Z") == status.HTTP_400_BAD_REQUEST
+        assert write("87654321X") == status.HTTP_200_OK
+        assert write("87654321X") == status.HTTP_200_OK, "a user may resubmit their own value"
+        assert write("") == status.HTTP_200_OK, "an empty value clears the field"
+        user.secrets.refresh_from_db()
+        assert user.secrets.dni_encrypted is None
+        assert user.secrets.dni_index is None
+
     def test_stored_values_are_never_returned(self, stepped_up) -> None:
         """Write-only means a value can be overwritten but never read back."""
         client, _user, headers = stepped_up
