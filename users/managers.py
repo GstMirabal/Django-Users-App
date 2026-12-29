@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from django.apps import apps
@@ -9,6 +10,102 @@ from django.utils import timezone
 
 if TYPE_CHECKING:
     from django.db.models.query import QuerySet
+
+
+def _anonymize_user(user: Any) -> None:
+    """Erases one user's personal data. The caller owns the transaction.
+
+    Args:
+        user (Any): The user being anonymised.
+    """
+    if hasattr(user, "profile"):
+        _clear_profile(user.profile)
+    if hasattr(user, "secrets"):
+        _clear_vault(user.secrets)
+
+    address_ids = {user.billing_address_id, user.shipping_address_id} - {None}
+
+    # `.invalid` is reserved by RFC 2606 precisely so it can never resolve, and
+    # it does not stamp this app's name onto a host's permanent records — the
+    # domain written here outlives the row.
+    anon_email: str = f"anon_{user.id}@anonymized.invalid"
+    user.is_anonymized = True
+    user.email = anon_email
+    user.username = anon_email  # Username = Email in this system
+    user.first_name = "Anonymized"
+    user.last_name = "User"
+    user.last_ip_address = None
+    user.suspension_reason = None
+    user.billing_address = None
+    user.shipping_address = None
+    user.set_unusable_password()
+    user.save()
+
+    _delete_unreferenced_addresses(address_ids)
+
+
+def _clear_profile(profile: Any) -> None:
+    """Clears a profile and schedules the removal of its avatar file.
+
+    `registration_data` is a free-form JSONField a host is invited to fill, so
+    leaving it would let arbitrary personal data survive. `last_activity_at`
+    goes too: a behavioural timestamp is still data about a person.
+
+    Args:
+        profile (Any): The profile being cleared.
+    """
+    if profile.avatar:
+        # After commit, because a rollback cannot bring a deleted file back.
+        # `robust` logs a storage failure instead of failing a finished request.
+        transaction.on_commit(
+            partial(profile.avatar.storage.delete, profile.avatar.name), robust=True
+        )
+    profile.bio = "Anonymized Data"
+    profile.avatar = None
+    profile.marketing_consent = False
+    profile.registration_data = {}
+    profile.last_activity_at = None
+    profile.save()
+
+
+def _clear_vault(vault: Any) -> None:
+    """Clears every stored secret and its blind index.
+
+    Args:
+        vault (Any): The `UserSecret` row being cleared.
+    """
+    for field in (
+        "dni",
+        "date_of_birth",
+        "phone_number",
+        "verification_otp",
+        "otp_secret",
+        "otp_recovery_codes",
+    ):
+        vault.set_sensitive_data(field, None)
+    vault.verification_otp_expires_at = None
+    vault.phone_verified_at = None
+    vault.save()
+
+
+def _delete_unreferenced_addresses(address_ids: set[int]) -> None:
+    """Deletes the given addresses, except those another row still uses.
+
+    Checks every relation to `Address`, including the ones a host declares:
+    deleting an address an order points at would cascade into host data.
+
+    Args:
+        address_ids (set[int]): Addresses the anonymised user no longer uses.
+    """
+    address_model = apps.get_model("users", "Address")
+    unused = set(address_ids)
+    for relation in address_model._meta.get_fields(include_hidden=True):
+        if not (relation.auto_created and relation.is_relation and not relation.concrete):
+            continue
+        column = relation.field.name
+        referencing = relation.related_model._base_manager.filter(**{f"{column}__in": unused})
+        unused -= set(referencing.values_list(column, flat=True))
+    address_model.objects.filter(pk__in=unused).delete()
 
 
 class SoftDeleteQuerySet(models.QuerySet):
@@ -67,66 +164,23 @@ class SoftDeleteQuerySet(models.QuerySet):
 
             return restorable.update(deleted_at=None)
 
+    @transaction.atomic
     def anonymize(self) -> None:
-        """Performs destructive PII anonymization.
+        """Irreversibly erases the personal data of every user in the set.
 
-        1. Marks is_anonymized = True.
-        2. Generates a unique technical identity based on UUID.
-        3. Clears PII in User, UserProfile, and UserSecret.
-        4. Executes a soft delete at the end.
+        Rewrites the identity, clears the profile and the vault, drops postal
+        addresses nothing else uses, and soft-deletes the row. The avatar file
+        is removed once the transaction commits. `UserSecretAudit` rows keep
+        their source IP: they are the security trail of sensitive writes.
         """
-        with transaction.atomic():
-            for user in self:
-                if user.is_anonymized:
-                    continue
+        users = list(self)
+        for user in [user for user in users if not user.is_anonymized]:
+            _anonymize_user(user)
 
-                # 1. Technical Identity. `.invalid` is reserved by RFC 2606
-                # precisely so it can never resolve, and it does not stamp this
-                # app's name onto a host's permanent records — the domain
-                # written here outlives the row.
-                anon_id: str = f"anon_{user.id}"
-                anon_email: str = f"{anon_id}@anonymized.invalid"
-
-                user.is_anonymized = True
-                user.email = anon_email
-                user.username = anon_email  # Username = Email in this system
-                user.first_name = "Anonymized"
-                user.last_name = "User"
-                user.set_unusable_password()
-
-                # 2. UserProfile cleanup. `registration_data` is a free-form
-                # JSONField a host is invited to fill (the post_save receiver
-                # reads `_registration_metadata` for exactly that), so leaving
-                # it would let arbitrary personal data survive an operation
-                # whose entire purpose is erasing it. `last_activity_at` goes
-                # too: a behavioural timestamp is still data about a person.
-                if hasattr(user, "profile"):
-                    profile = user.profile
-                    profile.bio = "Anonymized Data"
-                    profile.avatar = None
-                    profile.marketing_consent = False
-                    profile.registration_data = {}
-                    profile.last_activity_at = None
-                    profile.save()
-
-                # 3. UserSecret cleanup
-                if hasattr(user, "secrets"):
-                    secrets = user.secrets  # secret-scan: allow reads a relation, holds no value
-                    secrets.dni_encrypted = None
-                    secrets.dni_index = None
-                    secrets.date_of_birth_encrypted = None
-                    secrets.phone_number_encrypted = None
-                    secrets.phone_number_index = None
-                    secrets.verification_otp_encrypted = None
-                    secrets.verification_otp_expires_at = None
-                    secrets.otp_secret_encrypted = None
-                    secrets.otp_recovery_codes_encrypted = None
-                    secrets.save()
-
-                user.save()
-
-            # 4. Final Soft Delete
-            self.delete()
+        # By primary key: the rewrite above may have moved the rows out of
+        # this queryset's own filter, such as `filter(email=...)`.
+        unfiltered = type(self)(self.model, using=self._db)
+        unfiltered.filter(pk__in=[user.pk for user in users]).delete()
 
     def hard_delete(self) -> tuple[int, dict[str, int]]:
         """Performs a real physical deletion (SQL DELETE)."""
