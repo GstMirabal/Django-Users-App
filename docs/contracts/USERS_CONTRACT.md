@@ -237,7 +237,9 @@ Saving a user with `is_suspended` set also clears `is_active`, which Django and 
 | :--- | :--- |
 | `0010` | Encrypts the stored TOTP secrets. `MASTER_KEY` has to be configured when it runs. |
 | `0011` | Deactivates the accounts already marked as suspended. |
-| `0012` | Lowercases the stored emails. It stops without changing any when two accounts differ only in letter case, and names their primary keys. |
+| `0012` | Lowercases the stored emails. It stops without changing any when two accounts differ only in letter case, and names both primary keys of each pair. |
+
+After `0012`, an account that was stored with capitals logs in with its address in lowercase. Tell those users before upgrading: on a database that compares text exactly, such as PostgreSQL or SQLite, the old spelling is refused and counts as a failed attempt. A host that prefers to accept any spelling has to lowercase the submitted address before authentication and before `django-axes` records it. Lowercasing it only in the user lookup lets an attacker spread attempts over several spellings and avoid the lockout.
 
 Recovery codes issued by 2.x were never stored and cannot be redeemed. Those users have to enrol again.
 
