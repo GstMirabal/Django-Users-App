@@ -22,23 +22,23 @@
 # cannot exclude the middle of the range: a host on 6.0 needs 6.0.11 or later,
 # and a host on 6.1 needs 6.1.4 or later.
 Django>=5.2.20,<7.0
-djangorestframework>=3.18.2
+djangorestframework>=3.18.3
 djangorestframework-simplejwt>=5.5.1
 
 # Floor raised past 7.x deliberately: the default of AXES_USERNAME_FORM_FIELD
 # changed in 8.x, and supporting both would double the cases to test. The app
 # reads that setting and does not depend on its value. The suite runs on 8.3.0
 # and on the latest release.
-django-axes>=8.3
+django-axes>=8.3.1
 
 # Fernet encryption and HMAC blind indexing of every stored secret. The floor
 # is the first release clear of the advisories affecting the 48 and 49 lines.
 # The suite passes on those too, which is exactly why passing was never
 # sufficient grounds to floor there.
-cryptography>=50.0.0
+cryptography>=51.0.1
 
 # TOTP enrolment and verification.
-pyotp>=2.10
+pyotp>=2.12.5
 
 # Required by UserProfile.avatar (ImageField). Django refuses an ImageField
 # without it, and the failure is a system check error at startup.
